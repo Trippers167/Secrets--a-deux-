@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<!-- Seuls PayPal (paiement), les polices Google et le canal entre les
-     deux téléphones (MQTT via jsdelivr, broker EMQX en wss — prénom,
-     réponse secrète et devinette chiffrés avec la clé du lien
-     d'invitation, gardés en mémoire pour l'autre joueur) sont autorisés. -->
+<!-- Seuls PayPal (paiement), les polices Google et les canaux MQTT
+     (jsdelivr, broker EMQX en wss) sont autorisés : le canal entre les
+     téléphones (prénom, réponse secrète et devinette chiffrés avec la
+     clé du lien d'invitation) et un signal de trafic anonyme (session
+     aléatoire, état, mode, langue — aucune donnée personnelle) pour le
+     tableau de bord administrateur caché (?admin=1). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.paypal.com https://*.paypal.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://www.paypalobjects.com https://*.paypal.com; frame-src https://www.paypal.com https://*.paypal.com; connect-src 'self' https://www.paypal.com https://*.paypal.com wss://broker.emqx.io:8084; media-src 'self'; object-src 'none'; base-uri 'none'; form-action https://www.paypal.com https://*.paypal.com">
 <meta name="theme-color" content="#2a0e22">
 <meta name="mobile-web-app-capable" content="yes">
@@ -288,6 +290,44 @@ button{cursor:pointer;min-height:44px}
 .lang-row.mini{margin:0;padding:3px;flex:none}
 .lang-row.mini .lang-btn{padding:6px 9px;font-size:17px;min-height:40px}
 @media (max-width:420px){.lang-btn{padding:9px 11px;font-size:14px}}
+/* ---------- Partie administrateur (cachée, ?admin=1 seulement) ---------- */
+.admin-wrap{max-width:640px;margin:0 auto;padding:28px 18px calc(40px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.admin-head{text-align:center;margin-bottom:20px}
+.admin-head h1{font-size:clamp(32px,8vw,44px);margin:6px 0}
+.admin-head h1 em{color:var(--accent)}
+.admin-head p{margin:0;color:var(--muted);font-weight:700}
+.admin-card{background:var(--card);border:1px solid var(--line);border-radius:26px;padding:24px 22px;box-shadow:var(--shadow);margin-bottom:16px}
+.admin-card h2{font-size:25px;margin:0 0 14px}
+.admin-login{max-width:440px;margin:8dvh auto 0;text-align:center}
+.admin-login .field{text-align:left}
+.admin-live{text-align:center}
+.admin-live .admin-big{font-family:"DM Serif Display",serif;font-size:clamp(72px,20vw,110px);line-height:1;color:var(--gold)}
+.admin-live .admin-live-label{font-weight:900;font-size:19px;margin-top:4px}
+.admin-status{display:inline-block;margin-top:14px;border:2px solid var(--line);border-radius:999px;padding:8px 16px;font-weight:900;color:var(--muted)}
+.admin-status.online{border-color:var(--green);background:rgba(53,208,127,.14);color:#eafff3}
+.admin-status.offline{border-color:var(--red);color:#ffe3e3}
+.admin-games{margin:18px auto 0;max-width:420px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:18px;padding:14px 16px;font-weight:800;color:var(--muted)}
+.admin-games b{display:block;font-family:"DM Serif Display",serif;font-weight:400;font-size:40px;line-height:1.1;color:var(--ink)}
+.admin-rows{display:grid;gap:14px}
+.admin-row-head{display:flex;justify-content:space-between;gap:12px;font-weight:900}
+.admin-row-head span:last-child{font-variant-numeric:tabular-nums}
+.admin-bar{height:10px;background:var(--accent-soft);border-radius:99px;overflow:hidden;margin-top:6px}
+.admin-bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .5s ease}
+.admin-bar.gold i{background:var(--gold)}
+.admin-bar.green i{background:var(--green)}
+.admin-since{color:var(--muted);font-weight:700;margin:-6px 0 16px}
+.admin-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:560px){.admin-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.admin-stat{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:18px;padding:16px 12px;text-align:center}
+.admin-stat b{display:block;font-family:"DM Serif Display",serif;font-weight:400;font-size:38px;line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums}
+.admin-stat span{color:var(--muted);font-weight:800;font-size:14.5px;line-height:1.35;display:block;margin-top:4px}
+.admin-journal{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.admin-journal li{display:flex;gap:12px;align-items:baseline;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:14px;padding:11px 14px;font-weight:700}
+.admin-journal time{color:var(--gold);font-weight:900;font-variant-numeric:tabular-nums;flex:none}
+.admin-journal .admin-empty{color:var(--muted);justify-content:center;text-align:center}
+.admin-note{color:var(--muted);font-weight:700;margin:0 0 12px}
+.admin-actions{display:grid;gap:11px;margin-top:4px}
+.admin-actions a{text-align:center;color:var(--muted);font-weight:800;padding:10px}
 </style>
 </head>
 <body>
@@ -490,6 +530,91 @@ button{cursor:pointer;min-height:44px}
     </div>
 
     <p class="resume-row"><button class="link-btn" type="button" id="resumeBtn">🔗 Copier mon lien pour revenir plus tard</button></p>
+  </div>
+</section>
+
+<!-- ============ ADMINISTRATEUR (caché : ?admin=1 + code) ============ -->
+<section id="adminView" class="hidden" aria-label="Tableau de bord administrateur">
+  <div class="admin-wrap">
+    <div class="admin-head">
+      <div style="font-size:40px;line-height:1" aria-hidden="true">📊</div>
+      <h1>Tableau de bord <em>admin</em></h1>
+      <p>Le trafic de Secrets à deux, en direct.</p>
+    </div>
+
+    <div class="admin-card admin-login" id="adminLogin">
+      <h2>🔐 Accès administrateur</h2>
+      <p class="admin-note">Entre ton code administrateur pour voir les joueurs connectés en direct.</p>
+      <div class="field">
+        <label for="adminCodeInput">Code administrateur</label>
+        <input id="adminCodeInput" type="password" autocomplete="off" autocapitalize="characters" placeholder="TON CODE ADMIN">
+      </div>
+      <button class="btn btn-primary" type="button" id="adminLoginBtn">Entrer</button>
+      <p class="error" id="adminLoginError" role="alert"></p>
+    </div>
+
+    <div id="adminDashboard" class="hidden">
+      <div class="admin-card admin-live">
+        <div class="admin-big" id="adminLiveTotal">0</div>
+        <div class="admin-live-label">joueurs connectés maintenant</div>
+        <span class="admin-status" id="adminConnStatus" role="status">🟡 Connexion au canal en direct…</span>
+        <div class="admin-games">Parties en cours estimées<b id="adminGamesEstimate">0</b></div>
+      </div>
+
+      <div class="admin-card">
+        <h2>Où sont les joueurs ?</h2>
+        <div class="admin-rows">
+          <div><div class="admin-row-head"><span>🏠 Accueil</span><span id="adminCountAccueil">0</span></div><div class="admin-bar"><i id="adminBarAccueil"></i></div></div>
+          <div><div class="admin-row-head"><span>🛋️ Salon d’attente</span><span id="adminCountSalon">0</span></div><div class="admin-bar gold"><i id="adminBarSalon"></i></div></div>
+          <div><div class="admin-row-head"><span>🎮 En partie</span><span id="adminCountPartie">0</span></div><div class="admin-bar green"><i id="adminBarPartie"></i></div></div>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <h2>Mode choisi</h2>
+        <div class="admin-rows">
+          <div><div class="admin-row-head"><span>❤️ Amoureux</span><span id="adminCountAmoureux">0</span></div><div class="admin-bar"><i id="adminBarAmoureux"></i></div></div>
+          <div><div class="admin-row-head"><span>🎉 Entre amis</span><span id="adminCountAmis">0</span></div><div class="admin-bar gold"><i id="adminBarAmis"></i></div></div>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <h2>Langue des joueurs en direct</h2>
+        <div class="admin-rows">
+          <div><div class="admin-row-head"><span>🇫🇷 Français</span><span id="adminCountFr">0</span></div><div class="admin-bar"><i id="adminBarFr"></i></div></div>
+          <div><div class="admin-row-head"><span>🇬🇧 English</span><span id="adminCountEn">0</span></div><div class="admin-bar gold"><i id="adminBarEn"></i></div></div>
+          <div><div class="admin-row-head"><span>🇪🇸 Español</span><span id="adminCountEs">0</span></div><div class="admin-bar green"><i id="adminBarEs"></i></div></div>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <h2>Depuis l’ouverture du tableau de bord</h2>
+        <p class="admin-since" id="adminSince"></p>
+        <div class="admin-grid">
+          <div class="admin-stat"><b id="adminStatVisites">0</b><span>👋 Visites vues</span></div>
+          <div class="admin-stat"><b id="adminStatDebuts">0</b><span>🎮 Parties commencées</span></div>
+          <div class="admin-stat"><b id="adminStatFins">0</b><span>🏁 Parties terminées</span></div>
+          <div class="admin-stat"><b id="adminStatPaywalls">0</b><span>🔒 Paywalls atteints</span></div>
+          <div class="admin-stat"><b id="adminStatPaypal">0</b><span>💳 Clics PayPal</span></div>
+          <div class="admin-stat"><b id="adminStatDeblocages">0</b><span>🔓 Déblocages</span></div>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <h2>Derniers événements</h2>
+        <ul class="admin-journal" id="adminJournal"></ul>
+      </div>
+
+      <div class="admin-card">
+        <p class="admin-note">ℹ️ Les chiffres « en direct » sont en temps réel. Les compteurs partent de l’ouverture de ce tableau de bord : l’historique complet (visites par jour, par exemple) demanderait un service de statistiques, car le jeu est hébergé sans serveur.</p>
+        <p class="admin-note">Ton téléphone en mode admin n’est pas compté parmi les joueurs. Les parties en cours sont estimées à partir des joueurs en partie (2 par partie en amoureux, environ 4 entre amis).</p>
+        <p class="admin-note" id="adminUpdated"></p>
+        <div class="admin-actions">
+          <button class="btn btn-ghost" type="button" id="adminLogoutBtn">Se déconnecter</button>
+          <a href="./">← Retour au jeu</a>
+        </div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -3204,6 +3329,9 @@ function startDistance(){
     distNext();
   }
   if (presence.pendingState) distApplyState(presence.pendingState);
+  /* Trafic anonyme : en amoureux, seul le téléphone qui invite signale
+     le début, pour compter une partie et non deux joueurs. */
+  if (mode === "amoureux" && distRole === 1) statsEvent("debut");
 }
 $("connectBtn").addEventListener("click", function(){
   pendingDaily = false; pendingDailyDate = "";
@@ -3365,6 +3493,7 @@ $("startGroupBtn").addEventListener("click", function(){
   }
   dist.done = 0; dist.deckPos = 0; dist.awardedTurns = {}; dist.cheeredTurns = {}; dist.endCheered = false;
   distPublishState("debut");
+  statsEvent("debut"); /* un seul téléphone lance le groupe : une partie */
   toast(t("launchedToast", { n: players.length, groupe: groupeLabel(dist.groupe) }));
   distNext();
 });
@@ -3616,6 +3745,7 @@ $("waitBtn").addEventListener("click", function(){
 /* ---------- Paywall après 5 questions ---------- */
 function distShowPaywall(){
   dist.phase = "paywall";
+  if (!dist.statsPaywall) { dist.statsPaywall = true; statsEvent("paywall"); }
   if (dist.mode === "amis") {
     var ranked = dist.players.slice().sort(function(a, b){ return (dist.scores[b.id] || 0) - (dist.scores[a.id] || 0); });
     $("payScore").textContent = t("payScoreAmis", {
@@ -3644,6 +3774,7 @@ $("unlockBtn").addEventListener("click", openUnlock);
 $("stopBtn").addEventListener("click", distEnd);
 function distEnd(){
   var firstEnd = dist.phase !== "end" && !dist.endCheered;
+  if (firstEnd && statsIsInitiator()) statsEvent("fin");
   dist.phase = "end";
   dist.endCheered = true;
   $("progressBar").style.width = "100%";
@@ -4067,6 +4198,7 @@ function codeHashHex(code){
 }
 var codeFails = 0, codeLockedUntil = 0, codeChecking = false;
 function unlockSuccess(){
+  if (!premium) statsEvent("deblocage");
   premium = true;
   $("codeLinkBtn").textContent = t("packUnlockedBtn");
   closeUnlock();
@@ -4173,16 +4305,399 @@ function handlePayPalReturn(){
   }).catch(function(){ /* pas de serveur de vérification : le message copié suffit */ });
 }
 
+/* ---------- Trafic anonyme et partie administrateur ----------
+   Chaque téléphone qui ouvre le jeu envoie, sur un canal MQTT global
+   dédié (même broker que la présence), un signal anonyme toutes les
+   ~15 secondes : identifiant de session aléatoire, état (accueil /
+   salon / en partie), mode, langue, heure. Aucun prénom, aucune
+   réponse, aucun score. Des événements anonymes (partie commencée ou
+   terminée, paywall, clic PayPal, déblocage) partent sur le même
+   canal. Si le canal est injoignable, le jeu continue sans ralentir.
+   Le tableau de bord est caché : ?admin=1 + code administrateur
+   vérifié par empreinte PBKDF2 comme les codes du pack. */
+var ADMIN_MODE = false;
+try { ADMIN_MODE = new URLSearchParams(window.location.search).get("admin") === "1"; } catch (e) {}
+var ADMIN_HASH = "9e7c8c5ad0409a3831729c869028596ed1c687686a48f4851e2586b9b727836b";
+var ADMIN_SESSION_KEY = "secrets-a-deux-admin-session";
+var ADMIN_LOCK_KEY = "secrets-a-deux-admin-verrou";
+
+function statsRandomId(){
+  var bytes = new Uint8Array(8), out = "";
+  if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(bytes);
+  else for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  bytes.forEach(function(b){ out += ("0" + b.toString(16)).slice(-2); });
+  return out;
+}
+var stats = {
+  client: null, topic: "", id: statsRandomId(), status: "idle", observing: false,
+  tick: null, adminTimer: null, lastPing: 0, lastSignature: "", queue: [],
+  sessions: {}, seen: {}, eids: {}, journal: [], observationStart: 0,
+  counters: { visites: 0, debuts: 0, fins: 0, paywalls: 0, paypal: 0, deblocages: 0 }
+};
+function statsTopic(){
+  var lanes = hashLanes("secrets-a-deux|trafic-admin|v1");
+  return "secrets-a-deux/trafic/" + lanes.map(function(x){ return ("0000000" + x.toString(16)).slice(-8); }).join("");
+}
+function statsMode(){ return dist ? dist.mode : gameMode; }
+function statsEtat(){
+  if (!dist) return "accueil";
+  if (dist.phase === "lobby") return "salon";
+  return "partie";
+}
+function statsIsInitiator(){
+  if (!dist) return false;
+  if (dist.mode === "amis") return !dist.players.length || dist.players[0].id === dist.myId;
+  return dist.role === 1;
+}
+function statsPublish(payload, qos){
+  if (!stats.client || !stats.client.connected) return false;
+  try { stats.client.publish(stats.topic, JSON.stringify(payload), { qos: qos || 0 }); return true; }
+  catch (e) { return false; }
+}
+function statsPing(force){
+  if (ADMIN_MODE) return;
+  var signature = statsEtat() + "|" + statsMode() + "|" + LANG;
+  var now = Date.now();
+  if (!force && signature === stats.lastSignature && now - stats.lastPing < 15000) return;
+  if (statsPublish({ t: "presence", id: stats.id, etat: statsEtat(), mode: statsMode(), lang: LANG, ts: now }, 0)) {
+    stats.lastPing = now;
+    stats.lastSignature = signature;
+  }
+}
+function statsEvent(kind){
+  if (ADMIN_MODE) return;
+  var payload = { t: "event", id: stats.id, eid: statsRandomId(), ev: kind,
+                  mode: statsMode(), lang: LANG, ts: Date.now() };
+  if (!statsPublish(payload, 1)) {
+    stats.queue.push(payload);
+    if (stats.queue.length > 30) stats.queue.shift();
+  }
+}
+function statsFlushQueue(){
+  while (stats.queue.length) {
+    if (!statsPublish(stats.queue[0], 1)) return;
+    stats.queue.shift();
+  }
+}
+function statsResetObservation(){
+  stats.sessions = {}; stats.seen = {}; stats.eids = {}; stats.journal = [];
+  stats.counters = { visites: 0, debuts: 0, fins: 0, paywalls: 0, paypal: 0, deblocages: 0 };
+  stats.observationStart = Date.now();
+}
+function statsStart(observe){
+  stats.observing = !!observe;
+  if (observe) statsResetObservation();
+  if (!stats.topic) stats.topic = statsTopic();
+  if (stats.client) {
+    if (observe && stats.client.connected) stats.client.subscribe(stats.topic);
+    adminRender();
+    return;
+  }
+  if (typeof mqtt === "undefined") { stats.status = "error"; adminRender(); return; }
+  stats.status = "connecting";
+  var client;
+  try {
+    client = mqtt.connect("wss://broker.emqx.io:8084/mqtt", {
+      clientId: "sad-trafic-" + stats.id + "-" + Date.now().toString(36),
+      clean: true, reconnectPeriod: 4000, connectTimeout: 12000, keepalive: 30,
+      will: { topic: stats.topic, qos: 0, retain: false,
+              payload: JSON.stringify({ t: "bye", id: stats.id, ts: Date.now() }) }
+    });
+  } catch (e) { stats.status = "error"; adminRender(); return; }
+  stats.client = client;
+  client.on("connect", function(){
+    if (stats.client !== client) return;
+    stats.status = "online";
+    if (stats.observing) client.subscribe(stats.topic);
+    else statsPing(true);
+    statsFlushQueue();
+    adminRender();
+  });
+  client.on("message", function(topic, payload){
+    if (stats.client !== client || !stats.observing) return;
+    statsOnMessage(topic, payload);
+  });
+  client.on("offline", function(){
+    if (stats.client !== client) return;
+    stats.status = "connecting"; adminRender();
+  });
+  client.on("error", function(){
+    if (stats.client !== client) return;
+    if (stats.status !== "online") stats.status = "error";
+    adminRender();
+  });
+  if (!observe && !stats.tick) {
+    stats.tick = setInterval(function(){ statsPing(false); }, 3000);
+  }
+  if (observe && !stats.adminTimer) {
+    stats.adminTimer = setInterval(adminRender, 1000);
+  }
+  adminRender();
+}
+function statsStop(){
+  if (stats.tick) { clearInterval(stats.tick); stats.tick = null; }
+  if (stats.adminTimer) { clearInterval(stats.adminTimer); stats.adminTimer = null; }
+  if (stats.client) {
+    var c = stats.client;
+    stats.client = null;
+    try { c.end(true); } catch (e) {}
+  }
+  stats.status = "idle";
+  stats.observing = false;
+  statsResetObservation();
+}
+window.addEventListener("pagehide", function(){
+  if (!ADMIN_MODE) statsPublish({ t: "bye", id: stats.id, ts: Date.now() }, 0);
+});
+document.addEventListener("visibilitychange", function(){
+  if (!document.hidden) statsPing(true);
+});
+/* Clic PayPal : le bouton vit dans un cadre PayPal, on détecte le clic
+   par la perte de focus de la page vers ce cadre (dédoublonné). */
+var lastPaypalClickAt = 0;
+function notePaypalClick(){
+  var now = Date.now();
+  if (now - lastPaypalClickAt < 4000) return;
+  lastPaypalClickAt = now;
+  statsEvent("paypal");
+}
+(function(){
+  var box = $("paypal-container-" + PAYPAL_BUTTON_ID);
+  if (!box) return;
+  box.addEventListener("click", notePaypalClick);
+  window.addEventListener("blur", function(){
+    setTimeout(function(){
+      var el = document.activeElement;
+      if (el && el.tagName === "IFRAME" && box.contains(el)) notePaypalClick();
+    }, 0);
+  });
+})();
+
+/* ---------- Réception côté tableau de bord ---------- */
+var STATS_EVENTS = { debut: "debuts", fin: "fins", paywall: "paywalls", paypal: "paypal", deblocage: "deblocages" };
+var STATS_EVENT_LABELS = {
+  visite: "👋 Nouveau joueur connecté",
+  debut: "🎮 Partie commencée",
+  fin: "🏁 Partie terminée",
+  paywall: "🔒 Paywall atteint (5 manches gratuites)",
+  paypal: "💳 Clic sur PayPal",
+  deblocage: "🔓 Déblocage accepté"
+};
+function statsOnMessage(topic, payload){
+  if (topic !== stats.topic) return;
+  var text = payload.toString();
+  if (text.length > 600) return;
+  var msg;
+  try { msg = JSON.parse(text); } catch (e) { return; }
+  if (!msg || typeof msg !== "object") return;
+  var id = cleanText(msg.id, 40);
+  if (!/^[A-Za-z0-9_-]{6,40}$/.test(id)) return;
+  var now = Date.now();
+  var ts = (typeof msg.ts === "number" && Math.abs(msg.ts - now) < 10 * 60 * 1000) ? msg.ts : now;
+  if (msg.t === "bye") {
+    if (stats.sessions[id]) { delete stats.sessions[id]; adminRender(); }
+    return;
+  }
+  var mode = msg.mode === "amis" ? "amis" : msg.mode === "amoureux" ? "amoureux" : null;
+  var lang = ["fr", "en", "es"].indexOf(msg.lang) >= 0 ? msg.lang : null;
+  if (!mode || !lang) return;
+  if (msg.t === "presence") {
+    var etat = ["accueil", "salon", "partie"].indexOf(msg.etat) >= 0 ? msg.etat : null;
+    if (!etat) return;
+    if (!stats.seen[id]) {
+      stats.seen[id] = true;
+      stats.counters.visites++;
+      adminJournal("visite", mode, lang, ts);
+    }
+    stats.sessions[id] = { etat: etat, mode: mode, lang: lang, lastSeen: now };
+    adminRender();
+    return;
+  }
+  if (msg.t === "event" && STATS_EVENTS[msg.ev]) {
+    var eid = cleanText(msg.eid, 40);
+    if (!/^[A-Za-z0-9_-]{6,40}$/.test(eid) || stats.eids[eid]) return;
+    if (Object.keys(stats.eids).length > 2000) stats.eids = {};
+    stats.eids[eid] = true;
+    stats.counters[STATS_EVENTS[msg.ev]]++;
+    adminJournal(msg.ev, mode, lang, ts);
+    adminRender();
+  }
+}
+function adminTime(ts){
+  try {
+    return new Date(ts).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  } catch (e) { return ""; }
+}
+function adminJournal(kind, mode, lang, ts){
+  stats.journal.unshift({ kind: kind, mode: mode, lang: lang, ts: ts });
+  if (stats.journal.length > 30) stats.journal.length = 30;
+}
+function adminSetRow(countId, barId, value, total){
+  $(countId).textContent = String(value);
+  $(barId).style.width = (total > 0 ? Math.round((value / total) * 100) : 0) + "%";
+}
+function adminRender(){
+  if (!ADMIN_MODE || $("adminDashboard").classList.contains("hidden")) return;
+  var now = Date.now();
+  Object.keys(stats.sessions).forEach(function(id){
+    if (now - stats.sessions[id].lastSeen > 45000) delete stats.sessions[id];
+  });
+  var live = Object.keys(stats.sessions).map(function(id){ return stats.sessions[id]; });
+  var total = live.length;
+  var byEtat = { accueil: 0, salon: 0, partie: 0 };
+  var byMode = { amoureux: 0, amis: 0 };
+  var byLang = { fr: 0, en: 0, es: 0 };
+  var partieAmoureux = 0, partieAmis = 0;
+  live.forEach(function(s){
+    byEtat[s.etat]++; byMode[s.mode]++; byLang[s.lang]++;
+    if (s.etat === "partie") { if (s.mode === "amis") partieAmis++; else partieAmoureux++; }
+  });
+  $("adminLiveTotal").textContent = String(total);
+  $("adminGamesEstimate").textContent = String(Math.ceil(partieAmoureux / 2) + Math.ceil(partieAmis / 4));
+  adminSetRow("adminCountAccueil", "adminBarAccueil", byEtat.accueil, total);
+  adminSetRow("adminCountSalon", "adminBarSalon", byEtat.salon, total);
+  adminSetRow("adminCountPartie", "adminBarPartie", byEtat.partie, total);
+  adminSetRow("adminCountAmoureux", "adminBarAmoureux", byMode.amoureux, total);
+  adminSetRow("adminCountAmis", "adminBarAmis", byMode.amis, total);
+  adminSetRow("adminCountFr", "adminBarFr", byLang.fr, total);
+  adminSetRow("adminCountEn", "adminBarEn", byLang.en, total);
+  adminSetRow("adminCountEs", "adminBarEs", byLang.es, total);
+  $("adminStatVisites").textContent = String(stats.counters.visites);
+  $("adminStatDebuts").textContent = String(stats.counters.debuts);
+  $("adminStatFins").textContent = String(stats.counters.fins);
+  $("adminStatPaywalls").textContent = String(stats.counters.paywalls);
+  $("adminStatPaypal").textContent = String(stats.counters.paypal);
+  $("adminStatDeblocages").textContent = String(stats.counters.deblocages);
+  var status = $("adminConnStatus");
+  if (stats.status === "online") {
+    status.className = "admin-status online";
+    status.textContent = "🟢 Canal en direct connecté";
+  } else if (stats.status === "error") {
+    status.className = "admin-status offline";
+    status.textContent = "🔴 Canal injoignable — nouvelle tentative automatique";
+  } else {
+    status.className = "admin-status";
+    status.textContent = "🟡 Connexion au canal en direct…";
+  }
+  if (stats.observationStart) {
+    $("adminSince").textContent = "Observation commencée à " + adminTime(stats.observationStart) + ".";
+  }
+  $("adminUpdated").textContent = "Mis à jour à " + adminTime(now) + ".";
+  var flags = { fr: "🇫🇷", en: "🇬🇧", es: "🇪🇸" };
+  $("adminJournal").innerHTML = stats.journal.length ? stats.journal.map(function(entry){
+    return "<li><time>" + esc(adminTime(entry.ts)) + "</time><span>" +
+      esc(STATS_EVENT_LABELS[entry.kind] || entry.kind) + " · " +
+      (entry.mode === "amis" ? "🎉 Entre amis" : "❤️ Amoureux") + " · " + flags[entry.lang] +
+      "</span></li>";
+  }).join("") : '<li class="admin-empty">En attente d’événements… les joueurs apparaîtront ici dès qu’ils ouvrent le jeu.</li>';
+}
+
+/* ---------- Accès administrateur : code + session sur le téléphone ---------- */
+function adminSavedSession(){
+  try {
+    var raw = window.localStorage && localStorage.getItem(ADMIN_SESSION_KEY);
+    if (!raw) return false;
+    var s = JSON.parse(raw);
+    return !!(s && s.h === ADMIN_HASH && typeof s.exp === "number" && s.exp > Date.now());
+  } catch (e) { return false; }
+}
+function adminLockState(){
+  try {
+    var raw = window.localStorage && localStorage.getItem(ADMIN_LOCK_KEY);
+    var s = raw ? JSON.parse(raw) : null;
+    return { fails: (s && typeof s.fails === "number") ? s.fails : 0,
+             until: (s && typeof s.until === "number") ? s.until : 0 };
+  } catch (e) { return { fails: 0, until: 0 }; }
+}
+function adminSaveLock(state){
+  try {
+    if (window.localStorage) localStorage.setItem(ADMIN_LOCK_KEY, JSON.stringify(state));
+  } catch (e) {}
+}
+function showAdminDashboard(){
+  $("adminLogin").classList.add("hidden");
+  $("adminDashboard").classList.remove("hidden");
+  statsStart(true);
+  adminRender();
+  window.scrollTo(0, 0);
+}
+var adminChecking = false;
+function tryAdminLogin(){
+  if (adminChecking) return;
+  var lock = adminLockState();
+  var wait = Math.ceil((lock.until - Date.now()) / 1000);
+  if (wait > 0) {
+    $("adminLoginError").textContent = "Trop d’essais. Réessaie dans " + wait + " secondes.";
+    return;
+  }
+  var code = cleanText($("adminCodeInput").value, 40).toUpperCase();
+  if (!code) { $("adminLoginError").textContent = "Entre ton code administrateur."; return; }
+  adminChecking = true;
+  $("adminLoginBtn").disabled = true;
+  $("adminLoginError").textContent = "Vérification…";
+  codeHashHex(code).then(function(hash){
+    adminChecking = false;
+    $("adminLoginBtn").disabled = false;
+    if (hash !== ADMIN_HASH) {
+      lock.fails++;
+      $("adminCodeInput").value = "";
+      if (lock.fails >= 5) {
+        adminSaveLock({ fails: 0, until: Date.now() + 60000 });
+        $("adminLoginError").textContent = "Trop d’essais. Pause de 60 secondes avant de réessayer.";
+      } else {
+        adminSaveLock({ fails: lock.fails, until: 0 });
+        $("adminLoginError").textContent = "Code administrateur incorrect.";
+      }
+      return;
+    }
+    adminSaveLock({ fails: 0, until: 0 });
+    try {
+      if (window.localStorage) {
+        localStorage.setItem(ADMIN_SESSION_KEY,
+          JSON.stringify({ h: ADMIN_HASH, exp: Date.now() + 30 * 24 * 3600 * 1000 }));
+      }
+    } catch (e) {}
+    $("adminCodeInput").value = "";
+    $("adminLoginError").textContent = "";
+    showAdminDashboard();
+  }).catch(function(){
+    adminChecking = false;
+    $("adminLoginBtn").disabled = false;
+    $("adminLoginError").textContent = "Impossible de vérifier le code sur ce téléphone.";
+  });
+}
+$("adminLoginBtn").addEventListener("click", tryAdminLogin);
+$("adminCodeInput").addEventListener("keydown", function(e){ if (e.key === "Enter") tryAdminLogin(); });
+$("adminLogoutBtn").addEventListener("click", function(){
+  try { if (window.localStorage) localStorage.removeItem(ADMIN_SESSION_KEY); } catch (e) {}
+  statsStop();
+  $("adminDashboard").classList.add("hidden");
+  $("adminLogin").classList.remove("hidden");
+  $("adminLoginError").textContent = "";
+  window.scrollTo(0, 0);
+});
+function initAdminView(){
+  $("homeView").classList.add("hidden");
+  $("gameView").classList.add("hidden");
+  $("adminView").classList.remove("hidden");
+  if (adminSavedSession()) showAdminDashboard();
+  else setTimeout(function(){ try { $("adminCodeInput").focus({ preventScroll: true }); } catch (e) {} }, 80);
+}
+
 /* ---------- Init ---------- */
 document.querySelectorAll("[data-lang]").forEach(function(b){
   b.addEventListener("click", function(){ setLang(b.getAttribute("data-lang")); });
 });
-if (!handleInviteLink()) ensureDistCode();
+if (ADMIN_MODE) initAdminView();
+else if (!handleInviteLink()) ensureDistCode();
 applyLang();
 renderProfile();
 renderPresence();
-handlePayPalReturn();
-if (window.location.hash === "#tout-debloquer" || window.location.hash === "#acheter") openUnlock();
+if (!ADMIN_MODE) {
+  handlePayPalReturn();
+  if (window.location.hash === "#tout-debloquer" || window.location.hash === "#acheter") openUnlock();
+  statsStart(false); /* signal de présence anonyme, sans bloquer le jeu */
+}
 </script>
 </body>
 </html>
