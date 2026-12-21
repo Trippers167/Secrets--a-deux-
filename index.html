@@ -148,6 +148,53 @@ button{cursor:pointer;min-height:44px}
 .result.miss{background:#471a1a;border-color:var(--red);color:#ffe3e3}
 .resume-row{text-align:center;margin-top:8px}
 
+/* ---------- Acclamations : +10 points et fin de partie ----------
+   Amoureux : des cœurs qui dansent et montent. Entre amis : confettis
+   et danseurs qui tombent en fête (animations maison, aucun GIF externe). */
+.cheer{
+  border:2px solid var(--gold);background:var(--gold-soft);color:#ffe9b8;
+  border-radius:16px;padding:14px 16px;font-weight:900;margin:14px auto 4px;
+  max-width:520px;animation:cheerIn .45s ease both;
+}
+.cheer.tease{border-color:var(--line);background:rgba(255,255,255,.05);color:var(--muted)}
+@keyframes cheerIn{from{opacity:0;transform:scale(.85)}60%{transform:scale(1.05)}to{opacity:1;transform:scale(1)}}
+.dance-row{display:flex;justify-content:center;flex-wrap:wrap;gap:4px;font-size:42px;line-height:1.25;margin:6px 0 4px}
+.dance-row.small{font-size:32px}
+.dance-row span{display:inline-block;animation:dance .65s ease-in-out infinite alternate}
+.dance-row span.alt{animation-name:danceAlt}
+@keyframes dance{from{transform:translateY(2px) rotate(-12deg) scale(1)}to{transform:translateY(-14px) rotate(12deg) scale(1.18)}}
+@keyframes danceAlt{from{transform:translateY(-12px) rotate(10deg) scale(1.12)}to{transform:translateY(3px) rotate(-14deg) scale(.96)}}
+.cheer-text{color:var(--gold);font-weight:900;font-size:19px;margin:10px auto 4px;max-width:32em;white-space:pre-line}
+.tease-text{color:var(--muted);font-weight:800;font-style:italic;margin:6px auto 14px;max-width:32em;white-space:pre-line}
+#cheerLayer{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:70}
+.cheer-particle{position:absolute;will-change:transform,opacity}
+.cheer-particle.float{bottom:-8%;animation:floatUp 3.4s ease-in forwards}
+.cheer-particle.fall{top:-8%;animation:confettiFall 3s ease-in forwards}
+.cheer-particle.confetti-piece{width:11px;height:17px;border-radius:3px}
+@keyframes floatUp{
+  0%{transform:translate(0,0) rotate(0deg) scale(.7);opacity:0}
+  12%{opacity:1}
+  100%{transform:translate(var(--drift,0px),-112vh) rotate(var(--rot,180deg)) scale(1.15);opacity:0}
+}
+@keyframes confettiFall{
+  0%{transform:translate(0,0) rotate(0deg);opacity:0}
+  10%{opacity:1}
+  100%{transform:translate(var(--drift,0px),112vh) rotate(var(--rot,360deg));opacity:0}
+}
+.cheer-pop{
+  position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);
+  font-family:"DM Serif Display",serif;font-size:clamp(44px,13vw,76px);line-height:1;
+  color:var(--gold);text-shadow:0 6px 30px rgba(0,0,0,.65);white-space:nowrap;
+  animation:cheerPop 2.2s ease forwards;
+}
+@keyframes cheerPop{
+  0%{transform:translate(-50%,-50%) scale(.4) rotate(-6deg);opacity:0}
+  18%{transform:translate(-50%,-50%) scale(1.15) rotate(3deg);opacity:1}
+  32%{transform:translate(-50%,-50%) scale(1) rotate(0deg)}
+  78%{opacity:1}
+  100%{transform:translate(-50%,-90%) scale(1.05);opacity:0}
+}
+
 /* ---------- Paywall : un seul pack ---------- */
 .paywall h2{font-size:clamp(32px,8vw,44px);margin:10px 0 8px}
 .paywall h2 em{color:var(--accent)}
@@ -253,6 +300,7 @@ button{cursor:pointer;min-height:44px}
         <div class="label" id="progressLabel">Question 1</div>
         <div class="bar"><i id="progressBar" style="width:0%"></i></div>
       </div>
+      <button class="quit-btn" type="button" id="soundBtn" aria-label="Couper les acclamations sonores" title="Acclamations sonores">🔊</button>
       <button class="quit-btn" type="button" id="quitBtn" aria-label="Quitter la partie">✕</button>
     </div>
     <p class="banner" id="banner" role="status">⏳ Connexion…</p>
@@ -317,6 +365,7 @@ button{cursor:pointer;min-height:44px}
       <p class="sub" id="revealQuestion" style="margin-bottom:0"></p>
       <div class="answer-big" id="revealAnswer"></div>
       <div class="result ok" id="revealBanner"></div>
+      <div class="cheer hidden" id="revealCheer" role="status"></div>
       <p class="sub hidden" id="revealNote"></p>
       <div class="actions">
         <button class="btn btn-primary" type="button" id="nextBtn">Question suivante 🔥</button>
@@ -339,7 +388,10 @@ button{cursor:pointer;min-height:44px}
     <div class="stage hidden" id="endStage">
       <div class="who">🏆 Fin de la partie</div>
       <h2 id="endTitle" style="font-size:clamp(30px,7vw,42px);margin:12px 0 8px"></h2>
+      <div class="dance-row" id="endDance" aria-hidden="true"></div>
+      <p class="cheer-text" id="endCheer" role="status"></p>
       <p class="sub" id="endSub"></p>
+      <p class="tease-text" id="endTease"></p>
       <div class="actions">
         <button class="btn btn-primary" type="button" id="replayBtn">🔄 Rejouer — nouveau code</button>
         <button class="btn btn-gold hidden" type="button" id="endUnlockBtn">🔓 Débloquer le pack très chaud</button>
@@ -371,6 +423,7 @@ button{cursor:pointer;min-height:44px}
   </div>
 </div>
 
+<div id="cheerLayer" aria-hidden="true"></div>
 <div class="toast hidden" id="toast" role="status"></div>
 
 <script src="https://www.paypal.com/sdk/js?client-id=BAAIdUUxEYTAgOjjyWKQtHTs_EOxyD9TWvqNXqr7UAVTRQ_VVwuFKZ1drhEnzImcTR4fBGd9bJHDco01G4&amp;components=hosted-buttons&amp;disable-funding=venmo&amp;currency=CAD"></script>
@@ -730,6 +783,188 @@ function copyText(msg, done, errorId){
     navigator.clipboard.writeText(msg).then(done).catch(fallback);
   } else fallback();
 }
+
+/* ---------- Acclamations ----------
+   À chaque +10 points et à chaque fin de partie : applaudissements,
+   félicitations pour le gagnant, petite taquinerie drôle pour le
+   perdant. Amoureux : des cœurs qui dansent et s'envolent.
+   Entre amis : confettis, danseurs et fête du groupe. */
+var CHEERS_POINTS = {
+  amoureux: [
+    "👏 Bravo {n} ! +10 points — tu connais son cœur par cœur ❤️",
+    "🎉 +10 points pour {n} ! Les cœurs dansent, c’est officiel 💃❤️",
+    "👏 Acclamations pour {n} ! +10 points, quelle complicité 😏",
+    "💘 Bingo {n} ! +10 points — Cupidon applaudit 👏",
+    "🔥 {n} marque +10 points ! Ça chauffe et ça danse ❤️"
+  ],
+  amis: [
+    "👏🎉 Bravo {n} ! +10 points — tout le groupe applaudit !",
+    "🕺 +10 points pour {n} ! Danse de la victoire obligatoire 💃",
+    "🥳 Bingo {n} ! +10 points, le groupe est en feu 🔥",
+    "👏 Acclamations pour {n} ! +10 points, quel détective de secrets 🕵️",
+    "🎊 {n} ramasse +10 points ! Confettis pour tout le monde !"
+  ]
+};
+var CHEERS_MISS = {
+  amoureux: [
+    "😂 Raté ! Le détecteur de secrets était en mode avion ✈️",
+    "🫣 Oups… Cupidon a glissé sur une peau de banane 🍌",
+    "😏 Pas cette fois ! Le mystère reste entier…"
+  ],
+  amis: [
+    "😂 Raté ! Le groupe retient son fou rire (ou pas) 🤣",
+    "🫣 Oups ! Même le chat aurait deviné 🐱",
+    "🤣 0 point — la honte est temporaire, la légende est éternelle !"
+  ]
+};
+var CHEERS_WINNER = {
+  amoureux: [
+    "👏🏆 Félicitations {n} ! Champion·ne des secrets, les cœurs dansent pour toi ❤️💃",
+    "🎉 Bravo {n} ! Tu connais l’autre mieux que ta propre poche 😏❤️",
+    "💘 Victoire pour {n} ! Cupidon te remet la couronne 👑"
+  ],
+  amis: [
+    "👏🏆 Félicitations {n} ! Le groupe t’acclame — danse de la victoire 🕺🎉",
+    "🥳 Bravo {n} ! Champion·ne officiel·le des secrets du groupe 👑",
+    "🎊 {n} gagne ! Confettis, applaudissements et respect éternel 👏"
+  ]
+};
+var TEASE_LOSER = {
+  amoureux: [
+    "😂 {n}, ton radar à secrets a besoin de nouvelles piles 🔋 Revanche ?",
+    "🫣 {n}, même Cupidon demande : « C’était quoi, ça ? » 😏",
+    "🤣 {n}, tu perds avec style… mais tu perds quand même !",
+    "😜 {n}, la prochaine fois, écoute ton cœur… ou espionne mieux 🕵️❤️"
+  ],
+  amis: [
+    "😂 {n}, dernier·ère ! Le groupe te décerne le trophée de la honte 🏆🤣",
+    "🤣 {n}, ton détecteur de secrets était en congé aujourd’hui 🏖️",
+    "🫣 {n}, même en devinant au hasard, c’était difficile de faire pire 😜",
+    "😜 {n}, tu dois une danse de la honte au groupe 🕺"
+  ]
+};
+var lastCheerPick = {};
+function pickCheer(list, key){
+  var idx = Math.floor(Math.random() * list.length);
+  if (list.length > 1 && lastCheerPick[key] === idx) idx = (idx + 1) % list.length;
+  lastCheerPick[key] = idx;
+  return list[idx];
+}
+function fillCheerName(text, name){ return String(text).split("{n}").join(name); }
+function danceRowHtml(mode, big){
+  var set = mode === "amis"
+    ? ["🕺", "💃", "🎉", "🥳", "🪩", "🎊", "👏", "😂", "🏆"]
+    : ["❤️", "💖", "💃", "💗", "🫶", "💕", "❤️", "💘", "🌹"];
+  var count = big ? set.length : 7, out = "", i;
+  for (i = 0; i < count; i++) {
+    out += '<span' + (i % 2 ? ' class="alt"' : "") +
+      ' style="animation-delay:' + (i * 0.09).toFixed(2) + 's">' + set[i % set.length] + "</span>";
+  }
+  return out;
+}
+function cheerReducedMotion(){
+  return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+function spawnCheerParticles(mode, big){
+  if (cheerReducedMotion()) return;
+  var layer = $("cheerLayer");
+  if (!layer) return;
+  var hearts = ["❤️", "💖", "💗", "💕", "💘", "🫶", "💋", "🌹"];
+  var party = ["🎉", "🥳", "🕺", "💃", "🎊", "🪩", "😂", "👏", "🏆", "⭐"];
+  var colors = ["#ff5c8a", "#f2c14e", "#35d07f", "#7cc7ff", "#c792ff", "#ff9f5c"];
+  var set = mode === "amis" ? party : hearts;
+  var count = big ? 64 : 30, i;
+  for (i = 0; i < count; i++) {
+    var p = document.createElement("span");
+    if (mode === "amis" && i % 3 === 2) {
+      p.className = "cheer-particle fall confetti-piece";
+      p.style.background = colors[Math.floor(Math.random() * colors.length)];
+    } else {
+      p.className = "cheer-particle " + (mode === "amis" ? "fall" : "float");
+      p.textContent = set[Math.floor(Math.random() * set.length)];
+      p.style.fontSize = Math.round(22 + Math.random() * 30) + "px";
+    }
+    p.style.left = (Math.random() * 96) + "%";
+    p.style.animationDelay = (Math.random() * (big ? 0.9 : 0.45)).toFixed(2) + "s";
+    p.style.animationDuration = ((mode === "amis" ? 2.6 : 3.2) + Math.random() * 1.6).toFixed(2) + "s";
+    p.style.setProperty("--drift", Math.round(Math.random() * 160 - 80) + "px");
+    p.style.setProperty("--rot", Math.round(Math.random() * 540 - 270) + "deg");
+    layer.appendChild(p);
+    (function(el){ setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 6500); })(p);
+  }
+}
+function cheerPop(text){
+  var layer = $("cheerLayer");
+  if (!layer) return;
+  var pop = document.createElement("div");
+  pop.className = "cheer-pop";
+  pop.textContent = text;
+  layer.appendChild(pop);
+  setTimeout(function(){ if (pop.parentNode) pop.parentNode.removeChild(pop); }, 2300);
+}
+var soundOn = true, cheerAudio = null;
+function cheerSound(mode, big){
+  if (!soundOn) return;
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!cheerAudio) cheerAudio = new AC();
+    if (cheerAudio.state === "suspended") {
+      var resumed = cheerAudio.resume();
+      if (resumed && resumed.catch) resumed.catch(function(){});
+    }
+    var ctx = cheerAudio, now = ctx.currentTime + 0.02;
+    /* Applaudissements : plein de petits claquements de bruit filtré. */
+    var noiseLen = Math.floor(ctx.sampleRate * 0.12);
+    var buffer = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+    var data = buffer.getChannelData(0), i;
+    for (i = 0; i < noiseLen; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / noiseLen);
+    var claps = big ? 46 : 24, span = big ? 2.4 : 1.3;
+    for (i = 0; i < claps; i++) {
+      var src = ctx.createBufferSource(); src.buffer = buffer;
+      var filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.value = 900 + Math.random() * 1700;
+      filter.Q.value = 1.1;
+      var gain = ctx.createGain();
+      var at = now + Math.random() * span;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(0.10, at + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.11);
+      src.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+      src.start(at);
+    }
+    /* Petite fanfare : douce en amoureux, festive entre amis. */
+    var notes = mode === "amis" ? [523, 659, 784, 1047, 1319] : [523, 659, 784, 1047];
+    var rounds = big ? 2 : 1, r;
+    for (r = 0; r < rounds; r++) {
+      notes.forEach(function(freq, n){
+        var osc = ctx.createOscillator();
+        osc.type = mode === "amis" ? "triangle" : "sine";
+        osc.frequency.value = freq;
+        var og = ctx.createGain();
+        var start = now + r * 0.85 + n * 0.15;
+        og.gain.setValueAtTime(0.0001, start);
+        og.gain.exponentialRampToValueAtTime(0.11, start + 0.03);
+        og.gain.exponentialRampToValueAtTime(0.0001, start + 0.42);
+        osc.connect(og); og.connect(ctx.destination);
+        osc.start(start); osc.stop(start + 0.45);
+      });
+    }
+  } catch (e) { /* pas de son : les cœurs et confettis dansent quand même */ }
+}
+function celebrate(mode, big, popText){
+  spawnCheerParticles(mode, big);
+  if (popText) cheerPop(popText);
+  cheerSound(mode, big);
+  try { if (navigator.vibrate) navigator.vibrate(big ? [70, 50, 70, 50, 120] : [60, 40, 60]); } catch (e) {}
+}
+$("soundBtn").addEventListener("click", function(){
+  soundOn = !soundOn;
+  this.textContent = soundOn ? "🔊" : "🔇";
+  this.setAttribute("aria-label", soundOn ? "Couper les acclamations sonores" : "Remettre les acclamations sonores");
+  toast(soundOn ? "🔊 Acclamations sonores activées 👏" : "🔇 Acclamations sonores coupées");
+});
 
 /* ---------- Code, lien d'invitation ---------- */
 function newDistSecret(){
@@ -1136,7 +1371,7 @@ function startDistance(){
     deck: built.deck, sparesFree: built.sparesFree, sparesPremium: built.sparesPremium,
     deckPos: 0, done: 0, total: totalTurns(mode),
     score: 0, peerScore: 0, phase: "", question: "", secret: "", guess: "", options: [],
-    correct: false, awardedTurns: {}, stateKey: "",
+    correct: false, awardedTurns: {}, cheeredTurns: {}, endCheered: false, stateKey: "",
     players: [], scores: {}
   };
   heldState = null;
@@ -1308,7 +1543,7 @@ $("startGroupBtn").addEventListener("click", function(){
   dist.gameId = newGameId(); /* nouveau tirage aléatoire des questions */
   var built = buildDeck(dist.code, distSecret, "amis", dist.gameId, dist.groupe);
   dist.deck = built.deck; dist.sparesFree = built.sparesFree; dist.sparesPremium = built.sparesPremium;
-  dist.done = 0; dist.deckPos = 0; dist.awardedTurns = {};
+  dist.done = 0; dist.deckPos = 0; dist.awardedTurns = {}; dist.cheeredTurns = {}; dist.endCheered = false;
   distPublishState("debut");
   toast("🎉 Partie lancée avec " + players.length + " joueurs · " + groupeLabel(dist.groupe) + " !");
   distNext();
@@ -1483,6 +1718,30 @@ function distShowReveal(mine){
   else if (dist.guess === PASS) banner.textContent = "🤫 Devinette passée — 0 point. La réponse secrète est révélée 👆";
   else if (dist.correct) banner.textContent = mine ? "✅ Tu as deviné juste : +10 points !" : "✅ " + peer + " a deviné juste : +10 points ! 😏";
   else banner.textContent = mine ? "❌ Raté : 0 point ce tour." : "❌ " + peer + " n’a pas trouvé : 0 point pour lui/elle.";
+  /* 👏 Acclamations à chaque +10 points : cœurs qui dansent en
+     amoureux, confettis et danseurs entre amis, sur tous les téléphones. */
+  var cheerBox = $("revealCheer");
+  var guesserName = (mine && !spectator) ? dist.name : peer;
+  if (dist.correct && dist.secret !== PASS && dist.guess !== PASS) {
+    cheerBox.className = "cheer";
+    cheerBox.innerHTML = '<div class="dance-row small" aria-hidden="true">' + danceRowHtml(dist.mode, false) + "</div>" +
+      "<div>" + esc(fillCheerName(pickCheer(CHEERS_POINTS[dist.mode], "points-" + dist.mode), guesserName)) + "</div>";
+    if (!dist.cheeredTurns) dist.cheeredTurns = {};
+    if (!dist.cheeredTurns[dist.done]) {
+      dist.cheeredTurns[dist.done] = true;
+      celebrate(dist.mode, false, "+10 " + (dist.mode === "amis" ? "🎉" : "❤️"));
+    }
+  } else if (dist.secret !== PASS && dist.guess !== PASS &&
+             dist.guess !== "Devinette donnée en message 🎯") {
+    cheerBox.className = "cheer tease";
+    cheerBox.innerHTML = '<div class="dance-row small" aria-hidden="true">' +
+      (dist.mode === "amis" ? "<span>😂</span><span class=\"alt\">🫣</span><span>🤣</span>"
+                             : "<span>🫣</span><span class=\"alt\">💔</span><span>😂</span>") + "</div>" +
+      "<div>" + esc(pickCheer(CHEERS_MISS[dist.mode], "miss-" + dist.mode)) + "</div>";
+  } else {
+    cheerBox.className = "cheer hidden";
+    cheerBox.innerHTML = "";
+  }
   $("nextBtn").textContent = dist.done + 1 >= dist.total ? "Voir le résultat 🏆"
     : (dist.done + 1 === FREE_TURNS && !premium) ? "Voir la suite très chaude 🔥"
     : dist.mode === "amis" ? "Manche suivante 🎉" : "Question suivante 🔥";
@@ -1544,36 +1803,62 @@ function distShowPaywall(){
 $("unlockBtn").addEventListener("click", openUnlock);
 $("stopBtn").addEventListener("click", distEnd);
 function distEnd(){
+  var firstEnd = dist.phase !== "end" && !dist.endCheered;
   dist.phase = "end";
+  dist.endCheered = true;
   $("progressBar").style.width = "100%";
+  /* 👏 Acclamations de fin de partie, à chaque fin : danseurs,
+     félicitations pour le gagnant, taquinerie drôle pour le perdant. */
+  $("endDance").innerHTML = danceRowHtml(dist.mode, true);
   if (dist.mode === "amis" && dist.players.length) {
     var ranked = dist.players.slice().sort(function(a, b){ return (dist.scores[b.id] || 0) - (dist.scores[a.id] || 0); });
     var medals = ["🥇", "🥈", "🥉"];
-    $("endTitle").textContent = "🏆 " + ranked[0].name + " gagne avec " + (dist.scores[ranked[0].id] || 0) + " pts !";
+    var topScore = dist.scores[ranked[0].id] || 0;
+    var winners = ranked.filter(function(p){ return (dist.scores[p.id] || 0) === topScore; });
+    var loser = ranked[ranked.length - 1];
+    var loserScore = dist.scores[loser.id] || 0;
+    $("endTitle").textContent = winners.length > 1
+      ? "🏆 Égalité en tête : " + winners.map(function(p){ return p.name; }).join(" et ") + " avec " + topScore + " pts !"
+      : "🏆 " + ranked[0].name + " gagne avec " + topScore + " pts !";
+    $("endCheer").textContent = winners.length === ranked.length
+      ? "👏🎉 Égalité parfaite pour tout le groupe ! Confettis pour tout le monde 🥳"
+      : fillCheerName(pickCheer(CHEERS_WINNER.amis, "winner-amis"),
+          winners.map(function(p){ return p.name; }).join(" et "));
     $("endSub").textContent = ranked.map(function(p, i){
       return (medals[i] || "🎯") + " " + p.name + " : " + (dist.scores[p.id] || 0) + " pts";
     }).join("\n") + "\nRevanche ? Nouveau code, nouvelles questions au hasard 🎉";
+    $("endTease").textContent = loserScore < topScore
+      ? fillCheerName(pickCheer(TEASE_LOSER.amis, "loser-amis"), loser.name)
+      : "😂 Personne ne perd… donc tout le monde se fait niaiser un petit peu 😜";
     $("endUnlockBtn").classList.toggle("hidden", premium);
     distRenderScore();
     distShowStage("endStage");
     window.scrollTo(0, 0);
+    if (firstEnd) celebrate("amis", true, "🏆🎉");
     return;
   }
   var peer = distPeerName();
   if (dist.score > dist.peerScore) {
     $("endTitle").textContent = "🎯 Tu gagnes " + dist.score + " à " + dist.peerScore + " !";
+    $("endCheer").textContent = fillCheerName(pickCheer(CHEERS_WINNER.amoureux, "winner-amoureux"), dist.name);
     $("endSub").textContent = "Tu connais " + peer + " par cœur 😏";
+    $("endTease").textContent = fillCheerName(pickCheer(TEASE_LOSER.amoureux, "loser-amoureux"), peer);
   } else if (dist.score < dist.peerScore) {
     $("endTitle").textContent = "🎯 " + peer + " gagne " + dist.peerScore + " à " + dist.score;
+    $("endCheer").textContent = fillCheerName(pickCheer(CHEERS_WINNER.amoureux, "winner-amoureux"), peer);
     $("endSub").textContent = "Revanche ? Nouveau code, nouvelles questions 🔥";
+    $("endTease").textContent = fillCheerName(pickCheer(TEASE_LOSER.amoureux, "loser-amoureux"), dist.name);
   } else {
     $("endTitle").textContent = "🎯 Égalité " + dist.score + " à " + dist.peerScore + " !";
+    $("endCheer").textContent = "👏💘 Égalité parfaite ! Les cœurs dansent pour vous deux ❤️💃";
     $("endSub").textContent = "Vous vous connaissez aussi bien l’un que l’autre 😏";
+    $("endTease").textContent = "😂 Personne ne perd… donc tout le monde se fait niaiser un petit peu 😜";
   }
   $("endUnlockBtn").classList.toggle("hidden", premium);
   distRenderScore();
   distShowStage("endStage");
   window.scrollTo(0, 0);
+  if (firstEnd) celebrate(dist.mode, true, dist.mode === "amis" ? "🏆🎉" : "🏆❤️");
 }
 $("endUnlockBtn").addEventListener("click", openUnlock);
 function quitToHome(){
