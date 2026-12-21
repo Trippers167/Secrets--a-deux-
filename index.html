@@ -585,14 +585,15 @@ var GUESS_QUESTIONS = {
     "3|GUESS|Quel secret tes parents ignorent encore ?|Une soirée interdite|Un crush caché|Un tatouage ou piercing|Un texto très osé"
   ]
 };
-/* Empreintes SHA-256 des codes de déblocage (les codes ne sont pas dans
-   la page). Les anciens codes des 3 packs débloquent aussi le pack
-   unique : personne ne perd ce qu'il a acheté. */
+/* Empreintes des codes de déblocage (les codes ne sont pas dans la
+   page), durcies en PBKDF2-HMAC-SHA256, 600 000 itérations, pour rendre
+   la force brute hors ligne très coûteuse. Les anciens codes des 3 packs
+   débloquent aussi le pack unique : personne ne perd ce qu'il a acheté. */
 var CODE_HASHES = {
-  "ba41784a467a70062e24d58547ddb9c5ddda2b9b2cff7c24d7f4d5ea325de4c3": ["piquant"],
-  "3b57b4841cce83594d2d5a405e05e29b8f525b5c873769d6f20aacb56e52f6f9": ["confessions"],
-  "729663af457de954cbe6f30a0ce9edfe1229c9f2b24eaf26996078f46804259d": ["soiree"],
-  "5b4f8e3e09cd489053d5a2e2a68af09c5cd6e271247d4508ec2504d7ee66ddff": ["piquant","confessions","soiree"]
+  "d4d7fe500f38097ef4bdb5ddb5ed61572c08f921362c2e5a9710e342f52ee65a": ["piquant"],
+  "1c81dc9714520a9b1437d1bbf7fee3d5b9360e231a8f392940f499d1b59f13a0": ["confessions"],
+  "52cc0db847995273b6e172897583689290e9edb3e0459887813deeff68eacff9": ["soiree"],
+  "63b4987010eb7fb0f8e8823aa3fba189a4eeb859a43d65892e9ea545d5d778fd": ["piquant","confessions","soiree"]
 };
 
 var FREE_TURNS = 5;      /* questions gratuites avant le pack */
@@ -1253,7 +1254,7 @@ function distRefreshLabels(){
 function amisLobbyPlayers(){
   var list = [{ id: dist.myId, name: dist.name, sexe: dist.sexe || mySexe }];
   presencePeers().active.forEach(function(p){
-    if (p.name !== dist.name) list.push({ id: p.id || p.name, name: p.name, sexe: p.sexe || "" });
+    if (p.id !== dist.myId) list.push({ id: p.id || p.name, name: p.name, sexe: p.sexe || "" });
   });
   return list;
 }
@@ -1276,30 +1277,26 @@ function amisRenderLobby(){
   var groupeNote = players.length >= 2
     ? groupeDesc(computeGroupe(players)) + " Les questions seront adaptées à votre groupe ! "
     : "Chaque ami choisit 👨 homme ou 👩 femme en arrivant : si vous êtes que des hommes, ce sera sport et voitures 🏎️⚽ ";
+  /* N'importe quel joueur connecté peut lancer la partie : si tout le
+     monde est arrivé par le lien d'invitation (ou si l'organisateur n'est
+     pas dans le salon), le groupe n'est jamais bloqué sans questions. */
   var startBtn = $("startGroupBtn");
-  if (dist.role === 1) {
-    startBtn.classList.remove("hidden");
-    startBtn.disabled = players.length < 2;
-    startBtn.textContent = players.length < 2
-      ? "🎉 Invite au moins un ami pour commencer"
-      : "🎉 Commencer avec " + players.length + " joueurs";
-    $("lobbyTitle").textContent = players.length < 2 ? "Invite tes amis 🎉" : "Le groupe est prêt !";
-    $("lobbySub").textContent = groupeNote + "Commence quand tout le groupe est là (3 joueurs et plus, c’est encore plus drôle) : à chaque manche, un joueur répond en secret et le suivant doit deviner devant tout le monde 🎯 Questions différentes à chaque partie !";
-  } else {
-    startBtn.classList.add("hidden");
-    $("lobbyTitle").textContent = "Tu es dans le groupe 🎉";
-    $("lobbySub").textContent = groupeNote + "En attente que " + (distPeerKnown || "l’organisateur") +
-      " commence la partie… À chaque manche, un joueur répond en secret et le suivant devine devant tout le monde 🎯";
-  }
+  startBtn.classList.remove("hidden");
+  startBtn.disabled = players.length < 2;
+  startBtn.textContent = players.length < 2
+    ? "🎉 Invite au moins un ami pour commencer"
+    : "🎉 Commencer avec " + players.length + " joueurs";
+  $("lobbyTitle").textContent = players.length < 2 ? "Invite tes amis 🎉" : "Le groupe est prêt !";
+  $("lobbySub").textContent = groupeNote + "Quand tout le groupe est là (3 joueurs et plus, c’est encore plus drôle), touche « Commencer » : la première question s’affiche tout de suite, un joueur répond en secret et le suivant devine devant tout le monde 🎯 Questions différentes à chaque partie !";
 }
 $("startGroupBtn").addEventListener("click", function(){
-  if (!dist || dist.mode !== "amis" || dist.role !== 1) return;
+  if (!dist || dist.mode !== "amis" || dist.phase !== "lobby") return;
   /* La liste des joueurs est figée au départ et envoyée à tout le groupe :
      les rôles tournent dans cet ordre, manche après manche. */
   var players = [{ id: dist.myId, name: dist.name, sexe: dist.sexe || mySexe }];
   Object.keys(presence.peers).forEach(function(id){
     var peer = presence.peers[id];
-    if (!peer.gone && Date.now() - peer.lastSeen < 40000 && peer.name !== dist.name) {
+    if (!peer.gone && Date.now() - peer.lastSeen < 40000 && id !== dist.myId) {
       players.push({ id: id, name: peer.name, sexe: peer.sexe || "" });
     }
   });
@@ -1329,6 +1326,9 @@ function distNext(){
   if (dist.done >= dist.total || dist.deckPos >= dist.deck.length) { distEnd(); return; }
   if (dist.done >= FREE_TURNS && !premium) { distShowPaywall(); return; }
   dist.question = ""; dist.secret = ""; dist.guess = ""; dist.options = []; dist.correct = false;
+  /* Entre amis, la question de la manche s'affiche sur tous les téléphones
+     dès le départ : tout le monde voit la partie commencer. */
+  if (dist.mode === "amis" && dist.players.length) dist.question = distCard().text;
   distChoice = null;
   distRenderProgress();
   distRenderScore();
@@ -1406,7 +1406,8 @@ function distShowWaitAsk(){
     if (distIGuess()) {
       $("waitWho").textContent = "🎯 À toi de deviner bientôt";
       $("waitTitle").textContent = "En attente de la réponse secrète de " + asker.name + "…";
-      $("waitSub").textContent = "Dès que " + asker.name + " envoie sa devinette, la question s’affiche ici. Sa réponse reste cachée jusqu’à ta devinette, devant tout le groupe 🎉";
+      $("waitSub").textContent = (dist.question ? "Question : « " + dist.question + " » — " : "") +
+        asker.name + " répond en secret, puis tu devines devant tout le groupe 🎉";
     } else {
       $("waitWho").textContent = "🎉 Manche du groupe";
       $("waitTitle").textContent = asker.name + " répond en secret…";
@@ -1897,6 +1898,22 @@ function sha256Hex(text){
     }).join("");
   });
 }
+/* Vérification durcie : PBKDF2-HMAC-SHA256 (600 000 itérations) sur
+   l'empreinte SHA-256 du code — les codes existants restent valides,
+   mais les retrouver par force brute devient très coûteux. */
+function codeHashHex(code){
+  return sha256Hex(code).then(function(hash){
+    return crypto.subtle.importKey("raw", new TextEncoder().encode(hash), "PBKDF2", false, ["deriveBits"]);
+  }).then(function(key){
+    return crypto.subtle.deriveBits(
+      { name: "PBKDF2", hash: "SHA-256", iterations: 600000,
+        salt: new TextEncoder().encode("secrets-a-deux|code|v2") }, key, 256);
+  }).then(function(buf){
+    return Array.prototype.map.call(new Uint8Array(buf), function(b){
+      return ("0" + b.toString(16)).slice(-2);
+    }).join("");
+  });
+}
 var codeFails = 0, codeLockedUntil = 0, codeChecking = false;
 function unlockSuccess(){
   premium = true;
@@ -1921,7 +1938,7 @@ function tryCode(){
   if (!code) { $("codeError").textContent = "Écris ton code d’abord."; return; }
   codeChecking = true;
   $("codeBtn").disabled = true;
-  sha256Hex(code).then(function(hash){
+  codeHashHex(code).then(function(hash){
     codeChecking = false;
     $("codeBtn").disabled = false;
     if (!CODE_HASHES[hash]) {
