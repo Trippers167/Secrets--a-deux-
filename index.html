@@ -9,7 +9,10 @@
      les polices Google et le canal de présence entre les deux téléphones
      (librairie MQTT via jsdelivr, broker EMQX en wss — le prénom, la
      question posée et la réponse transitent chiffrés avec la clé
-     secrète du lien d'invitation, pour jouer tour par tour) sont autorisés. -->
+     secrète du lien d'invitation, pour jouer tour par tour ; la
+     question et la réponse en cours sont aussi gardées en mémoire,
+     toujours chiffrées, pour que l'autre joueur les retrouve quand
+     il ouvre le lien, même s'il n'était pas disponible) sont autorisés. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.paypal.com https://*.paypal.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://www.paypalobjects.com https://*.paypal.com; frame-src https://www.paypal.com https://*.paypal.com; connect-src 'self' https://www.paypal.com https://*.paypal.com wss://broker.emqx.io:8084; media-src 'self'; object-src 'none'; base-uri 'none'; form-action https://www.paypal.com https://*.paypal.com">
 <meta name="theme-color" content="#2a0e22">
 <meta name="mobile-web-app-capable" content="yes">
@@ -532,7 +535,7 @@ footer{padding-bottom:132px}
 
       <div class="distance-card" id="distance">
         <h3>Mode 2 · <em>Connectez vos deux téléphones</em> et jouez à distance</h3>
-        <p><strong>Oui, les deux joueurs se connectent entre eux</strong> — et vous jouez tour par tour, comme Action ou Vérité. Tu envoies à l’autre joueur <strong>le lien d’invitation ci-dessous</strong> : ce lien contient déjà votre code de partie à 4 chiffres et vos réglages (pack, chaleur, nombre de tours choisis ci-dessus). Quand l’autre touche le lien, il/elle arrive directement ici, avec tout déjà rempli ; il/elle écrit seulement son prénom. <strong>Toi, qui invites, tu poses la première question</strong> : elle s’affiche sur son téléphone, il/elle répond, et sa réponse s’affiche sur le tien. <strong>Ensuite, c’est à lui/elle de te poser la question suivante</strong>, et vous inversez à chaque tour. Aucun compte, aucune inscription. Et tu n’as pas à deviner si l’autre est là : <strong>dès qu’il/elle se connecte, son prénom s’affiche en vert</strong>, ici et pendant toute la partie.</p>
+        <p><strong>Oui, les deux joueurs se connectent entre eux</strong> — et vous jouez tour par tour, comme Action ou Vérité. Tu envoies à l’autre joueur <strong>le lien d’invitation ci-dessous</strong> : ce lien contient déjà votre code de partie à 4 chiffres et vos réglages (pack, chaleur, nombre de tours choisis ci-dessus). Quand l’autre touche le lien, il/elle arrive directement ici, avec tout déjà rempli ; il/elle écrit seulement son prénom. <strong>Toi, qui invites, tu poses la première question</strong> : elle s’affiche sur son téléphone, il/elle répond, et sa réponse s’affiche sur le tien. <strong>Ensuite, c’est à lui/elle de te poser la question suivante</strong>, et vous inversez à chaque tour. <strong>Et si l’autre n’est pas en ligne ou pas disponible au moment où tu poses ta question, pas de problème : ta question reste en mémoire</strong> et s’affichera sur son téléphone dès qu’il/elle ouvrira ton lien d’invitation, quand il/elle voudra. Sa réponse restera aussi en mémoire pour toi. Aucun compte, aucune inscription. Et tu n’as pas à deviner si l’autre est là : <strong>dès qu’il/elle se connecte, son prénom s’affiche en vert</strong>, ici et pendant toute la partie.</p>
         <div class="connect-diagram" aria-label="Schéma : le joueur 1 envoie un lien d’invitation au joueur 2 pour relier leurs deux téléphones dans la même partie">
           <div class="connect-phone">📱<span>Joueur 1</span></div>
           <div class="connect-link">lien d’invitation avec le code<span class="line"></span>🔗 reliés dans la même partie</div>
@@ -542,12 +545,12 @@ footer{padding-bottom:132px}
           <div class="connect-step"><b>Joueur 1 — celui qui invite et pose la 1<sup>re</sup> question</b><ol>
             <li>Écris ton prénom ci-dessous. Un code est déjà créé pour vous ; touche « Créer un nouveau code » seulement si tu veux le changer.</li>
             <li>Touche <strong>« Envoyer l’invitation avec le lien »</strong> et choisis WhatsApp, texto ou l’app de ton choix. <strong>Le lien pour jouer est dans le message.</strong></li>
-            <li>Attends de voir <strong>le prénom de l’autre joueur s’afficher en vert</strong> ci-dessous, puis touche « Connecter mon téléphone et commencer » : <strong>tu poses la première question</strong>, elle part sur son téléphone.</li>
+            <li>Touche « Connecter mon téléphone et commencer » et <strong>pose la première question</strong> : si l’autre est là, son prénom s’affiche en vert et ta question part sur son téléphone ; <strong>s’il/elle n’est pas disponible maintenant, ta question reste en mémoire</strong> et il/elle la verra en ouvrant ton lien, quand il/elle voudra.</li>
           </ol></div>
           <div class="connect-step"><b>Joueur 2 — celui qui rejoint et répond d’abord</b><ol>
             <li><strong>Touche le lien reçu dans l’invitation.</strong></li>
             <li>Le code et les réglages du joueur 1 sont <strong>déjà remplis automatiquement</strong> : tu n’as rien à recopier.</li>
-            <li>Écris ton prénom, puis touche « Connecter mon téléphone et commencer ». <strong>La question du joueur 1 s’affiche sur ton téléphone</strong> : tu réponds, ta réponse part sur le sien, <strong>puis c’est à toi de lui poser la question suivante</strong>.</li>
+            <li>Écris ton prénom, puis touche « Connecter mon téléphone et commencer ». <strong>La question du joueur 1 s’affiche sur ton téléphone</strong> — même s’il/elle te l’a posée pendant que tu n’étais pas disponible, elle t’attendait en mémoire. Tu réponds, ta réponse part sur son téléphone (et reste en mémoire pour lui/elle), <strong>puis c’est à toi de lui poser la question suivante</strong>.</li>
           </ol></div>
         </div>
         <div class="distance-fields">
@@ -574,7 +577,7 @@ footer{padding-bottom:132px}
           <button class="btn btn-ghost" type="button" id="distInviteBtn">2 · Envoyer l’invitation avec le lien</button>
           <button class="btn btn-primary" type="button" id="distStartBtn">3 · Connecter mon téléphone et commencer</button>
         </div>
-        <p class="distance-note" id="distFeedback" role="status">En résumé : écris ton prénom, envoie l’invitation — <b>le lien pour jouer est dedans</b> — puis l’autre touche le lien et écrit son prénom. Chacun voit alors le prénom de l’autre s’afficher en vert : vous savez que vous êtes vraiment connectés. Ensuite, tour par tour : <b>tu poses la première question, l’autre répond, puis l’autre pose et tu réponds</b>. La question posée et la réponse voyagent entre vos deux téléphones, chiffrées avec la clé secrète contenue dans ton lien d’invitation — garde ce lien entre vous deux, personne d’autre ne peut les lire.</p>
+        <p class="distance-note" id="distFeedback" role="status">En résumé : écris ton prénom, envoie l’invitation — <b>le lien pour jouer est dedans</b> — puis l’autre touche le lien et écrit son prénom. Chacun voit alors le prénom de l’autre s’afficher en vert : vous savez que vous êtes vraiment connectés. Ensuite, tour par tour : <b>tu poses la première question, l’autre répond, puis l’autre pose et tu réponds</b>. <b>Pas besoin d’être en ligne en même temps :</b> si l’autre n’est pas disponible quand tu poses ta question, elle reste en mémoire et il/elle la verra en ouvrant ton lien, quand il/elle voudra ; sa réponse t’attendra de la même façon. La question posée et la réponse voyagent entre vos deux téléphones, chiffrées avec la clé secrète contenue dans ton lien d’invitation — garde ce lien entre vous deux, personne d’autre ne peut les lire.</p>
       </div>
     </div>
   </section>
@@ -611,7 +614,7 @@ footer{padding-bottom:132px}
           <details><summary>C’est un abonnement&nbsp;? On va me recharger chaque mois&nbsp;?</summary><p>Non. C’est un paiement unique : 2,99&nbsp;$&nbsp;CA pour un pack, 6,99&nbsp;$&nbsp;CA pour les trois. Rien d’autre ne sera prélevé ensuite.</p></details>
           <details><summary>Je pourrai rejouer demain, ou sur un autre téléphone&nbsp;?</summary><p>Oui. Ton code est réutilisable : garde-le précieusement, entre-le à chaque visite ou sur un autre appareil, et tes packs se débloquent à nouveau. Aucun compte à créer, aucun mot de passe à retenir.</p></details>
           <details><summary>Et si je paie et que quelque chose bloque&nbsp;?</summary><p>Garde ta confirmation PayPal et envoie-la au vendeur avec le message préparé dans la fenêtre d’achat : ton paiement est retracé par son numéro de transaction, et ton code te sera envoyé. Tu ne paies jamais deux fois pour le même pack.</p></details>
-          <details><summary>On peut jouer si on n’est pas ensemble&nbsp;? Comment les deux joueurs se connectent-ils&nbsp;?</summary><p>Oui : un joueur touche « Envoyer l’invitation avec le lien » et envoie le message à l’autre (WhatsApp, texto…). L’autre touche le lien reçu : le code de partie et les réglages sont déjà remplis, il/elle écrit seulement son prénom. Vos deux téléphones sont alors reliés dans la même partie, et chacun voit le prénom de l’autre s’afficher en vert dès qu’il/elle est connecté·e. Ensuite, comme Action ou Vérité : celui qui a invité pose la première question, elle s’affiche sur le téléphone de l’autre, qui répond ; sa réponse s’affiche chez celui qui a posé. Puis on inverse les rôles à chaque tour.</p></details>
+          <details><summary>On peut jouer si on n’est pas ensemble&nbsp;? Comment les deux joueurs se connectent-ils&nbsp;?</summary><p>Oui : un joueur touche « Envoyer l’invitation avec le lien » et envoie le message à l’autre (WhatsApp, texto…). L’autre touche le lien reçu : le code de partie et les réglages sont déjà remplis, il/elle écrit seulement son prénom. Vos deux téléphones sont alors reliés dans la même partie, et chacun voit le prénom de l’autre s’afficher en vert dès qu’il/elle est connecté·e. Ensuite, comme Action ou Vérité : celui qui a invité pose la première question, elle s’affiche sur le téléphone de l’autre, qui répond ; sa réponse s’affiche chez celui qui a posé. Puis on inverse les rôles à chaque tour. Et pas besoin d’être disponibles en même temps : si un joueur pose sa question pendant que l’autre n’est pas en ligne, la question reste en mémoire et l’autre la voit dès qu’il ouvre le lien d’invitation, quand il veut ; la réponse attend de la même façon.</p></details>
         </div>
       </div>
     </div>
@@ -690,7 +693,7 @@ footer{padding-bottom:132px}
       <p>Vous êtes dans la même pièce, avec un seul téléphone. L’écran dit toujours qui pose et qui répond : « Alex, pose la question à Marie », avec la carte à lire à voix haute (ou ta propre question à écrire). Alex pose sa question, passe le téléphone à Marie, qui répond. Sa réponse s’affiche, Alex peut lui donner un point de cœur, puis l’écran annonce le tour suivant : « Marie, pose la question à Alex ». En groupe, celui qui vient de répondre pose la question au joueur suivant.</p>
 
       <h3 class="how-sub">À distance : les deux joueurs se connectent entre eux</h3>
-      <p>Vous n’êtes pas ensemble&nbsp;? <strong>Le joueur 1 envoie un lien d’invitation au joueur 2.</strong> Concrètement : dans la section «&nbsp;Connectez vos deux téléphones&nbsp;», le joueur 1 écrit son prénom puis touche «&nbsp;Envoyer l’invitation avec le lien&nbsp;» (WhatsApp, texto…). <strong>Le lien pour jouer est dans le message</strong> et il contient déjà le code de partie à 4 chiffres ainsi que les réglages choisis (pack, chaleur, nombre de tours). Le joueur 2 touche simplement ce lien : il arrive directement dans la partie, avec le code et les réglages déjà remplis, écrit son prénom et touche «&nbsp;Connecter mon téléphone et commencer&nbsp;». Vos deux téléphones sont alors reliés : <strong>chacun voit le prénom de l’autre s’afficher en vert</strong> — c’est la preuve que l’autre est vraiment connecté. Ensuite, tour par tour : <strong>le joueur 1 pose la première question</strong> (la carte du jeu ou sa propre question), elle s’affiche sur le téléphone du joueur 2, qui répond ; sa réponse s’affiche sur le téléphone du joueur 1, qui peut lui donner un point de cœur. Puis <strong>le joueur 2 pose la question suivante au joueur 1</strong>, et vous inversez à chaque tour. La question et la réponse voyagent entre vos deux téléphones, chiffrées avec la clé secrète contenue dans le lien d’invitation : quelqu’un qui devinerait seulement le code à 4 chiffres ne peut ni vous rejoindre ni lire vos réponses. Pendant toute la partie, un bandeau en haut de l’écran affiche le prénom de l’autre joueur en vert tant qu’il/elle est connecté·e (en rouge s’il/elle se déconnecte), avec votre code de connexion commun.</p>
+      <p>Vous n’êtes pas ensemble&nbsp;? <strong>Le joueur 1 envoie un lien d’invitation au joueur 2.</strong> Concrètement : dans la section «&nbsp;Connectez vos deux téléphones&nbsp;», le joueur 1 écrit son prénom puis touche «&nbsp;Envoyer l’invitation avec le lien&nbsp;» (WhatsApp, texto…). <strong>Le lien pour jouer est dans le message</strong> et il contient déjà le code de partie à 4 chiffres ainsi que les réglages choisis (pack, chaleur, nombre de tours). Le joueur 2 touche simplement ce lien : il arrive directement dans la partie, avec le code et les réglages déjà remplis, écrit son prénom et touche «&nbsp;Connecter mon téléphone et commencer&nbsp;». Vos deux téléphones sont alors reliés : <strong>chacun voit le prénom de l’autre s’afficher en vert</strong> — c’est la preuve que l’autre est vraiment connecté. Ensuite, tour par tour : <strong>le joueur 1 pose la première question</strong> (la carte du jeu ou sa propre question), elle s’affiche sur le téléphone du joueur 2, qui répond ; sa réponse s’affiche sur le téléphone du joueur 1, qui peut lui donner un point de cœur. Puis <strong>le joueur 2 pose la question suivante au joueur 1</strong>, et vous inversez à chaque tour. La question et la réponse voyagent entre vos deux téléphones, chiffrées avec la clé secrète contenue dans le lien d’invitation : quelqu’un qui devinerait seulement le code à 4 chiffres ne peut ni vous rejoindre ni lire vos réponses. Pendant toute la partie, un bandeau en haut de l’écran affiche le prénom de l’autre joueur en vert tant qu’il/elle est connecté·e (en rouge s’il/elle se déconnecte), avec votre code de connexion commun. <strong>Vous n’avez pas besoin d’être en ligne en même temps :</strong> si le joueur 1 pose sa question pendant que le joueur 2 n’est pas disponible, la question reste en mémoire (chiffrée) et s’affiche sur le téléphone du joueur 2 dès qu’il ouvre le lien d’invitation, quand il veut. Sa réponse reste ensuite en mémoire pour le joueur 1, qui la retrouve en revenant dans la partie avec son lien personnel « revenir plus tard », affiché pendant la partie.</p>
 
 <h3 class="how-sub">Comment on gagne des points</h3>
       <p>Le score de chaque joueur est affiché en haut de l’écran pendant toute la partie.</p>
@@ -822,6 +825,7 @@ footer{padding-bottom:132px}
       <button class="quit-btn" type="button" id="distQuitBtn">Quitter la partie</button>
     </div>
     <p class="dist-connect-banner" id="distConnectBanner" role="status">⏳ Connexion au code <b>····</b> en cours… le prénom de l’autre joueur s’affichera ici dès qu’il/elle sera connecté·e.</p>
+    <p style="text-align:center;margin:0 0 14px"><button class="link-btn" type="button" id="distResumeBtn">🔗 Copier mon lien pour revenir plus tard — la question et la réponse restent en mémoire</button></p>
     <div class="score-chips" id="distScoreChips"></div>
     <div class="heat-wrap"><div class="heat-label" id="distHeatLabel">Chaleur : Doux 🔥</div><div class="heat-bar"><i id="distHeatFill" style="width:33%"></i></div></div>
 
@@ -829,7 +833,7 @@ footer{padding-bottom:132px}
       <div class="who" id="distAskWho">🎤 À toi de poser la question</div>
       <div><span class="card-badge" id="distAskBadge"></span></div>
       <div class="ask-question" id="distAskQuestion"></div>
-      <p class="sub" id="distAskSub">Touche le bouton : ta question s’affichera sur le téléphone de l’autre joueur, qui te répondra.</p>
+      <p class="sub" id="distAskSub">Touche le bouton : ta question s’affichera sur le téléphone de l’autre joueur — et s’il/elle n’est pas disponible maintenant, elle restera en mémoire jusqu’à ce qu’il/elle ouvre le lien.</p>
       <div class="own-box">
         <label for="distOwnInput">✍️ Ou pose ta propre question</label>
         <textarea id="distOwnInput" maxlength="280" placeholder="Écris la question que tu n’as jamais osé poser…"></textarea>
@@ -1621,6 +1625,7 @@ function endGame(){
 
 function quitToHome(anchor){
   stopTimer();
+  dist = null; /* la partie à distance reste en mémoire : on la reprend en recommençant avec le même code */
   $("gameView").classList.add("hidden");
   $("distanceView").classList.add("hidden");
   $("endView").classList.add("hidden");
@@ -1804,6 +1809,7 @@ document.addEventListener("click", function(e){
 /* ---------- Mode à distance : tour par tour entre les deux téléphones ---------- */
 var dist = null; /* Tour par tour à distance : role 1 (celui qui invite) pose la 1re question, role 2 répond, puis on inverse à chaque tour. {name, code, role, deck, deckPos, done, total, score, phase, question, custom, answer, heartGiven, guessDone, heartTurns} */
 var distRole = 1; /* 1 = j'invite et je pose d'abord · 2 = je rejoins par le lien et je réponds d'abord */
+var distPeerKnown = ""; /* Prénom de l'autre joueur, connu par le lien ou par la question/réponse en mémoire, même s'il/elle n'est pas en ligne en ce moment */
 /* Clé secrète longue de la partie : elle voyage uniquement dans le lien
    d'invitation. Le canal entre les deux téléphones et le chiffrement des
    questions/réponses en dépendent — deviner le code à 4 chiffres ne
@@ -1862,7 +1868,8 @@ function distInviteText(){
     "👉 Touche ce lien pour entrer directement dans notre partie :\n" + distInviteUrl() + "\n\n" +
     "Le code " + code + " et les réglages (" + distSettingsText() + ") sont déjà remplis. " +
     "Écris ton prénom, puis touche « Connecter mon téléphone et commencer ». " +
-    "Je verrai ton prénom s’afficher en vert dès que tu seras connecté·e, et ma première question s’affichera sur ton téléphone. Tu vas rougir 🔥";
+    "Je verrai ton prénom s’afficher en vert dès que tu seras connecté·e, et ma première question s’affichera sur ton téléphone. " +
+    "Pas disponible tout de suite ? Aucun souci : si je te pose une question pendant que tu n’es pas là, elle restera en mémoire et tu la verras quand tu ouvriras ce lien, quand tu voudras 💌 Tu vas rougir 🔥";
 }
 function ensureDistCode(){
   if (distCodeValue().length !== 4) {
@@ -1887,6 +1894,7 @@ function copyDistInvite(){
 }
 $("distGenBtn").addEventListener("click", function(){
   distRole = 1;
+  distPeerKnown = "";
   distSecret = newDistSecret();
   $("distCode").value = String(Math.floor(1000 + Math.random() * 9000));
   refreshInviteLink();
@@ -1931,18 +1939,26 @@ $("distCode").addEventListener("input", function(){
 });
 
 
-/* ---------- Présence et partie en direct entre les deux téléphones ----------
-   Les deux téléphones se rejoignent sur un canal éphémère dérivé du code
-   de partie ET de la clé secrète longue contenue dans le lien
+/* ---------- Présence et partie entre les deux téléphones ----------
+   Les deux téléphones se rejoignent sur un canal dérivé du code de
+   partie ET de la clé secrète longue contenue dans le lien
    d'invitation (MQTT sur le broker public EMQX, en wss). Le prénom, la
    question posée et la réponse sont chiffrés avec cette clé : sans le
    lien d'invitation, le canal est introuvable et les messages illisibles,
-   même en devinant le code à 4 chiffres. Si le canal est injoignable,
-   le jeu reste jouable en appel/message grâce aux boutons de secours. */
+   même en devinant le code à 4 chiffres.
+   MÉMOIRE : l'état de la partie (question posée, réponse, tour
+   suivant) est publié en message RETENU sur un canal « partie »
+   séparé, toujours chiffré. Le broker le garde en mémoire : si
+   l'autre joueur n'est pas en ligne quand la question est posée,
+   elle lui est livrée dès qu'il ouvre le lien et se connecte, quand
+   il veut — pareil pour la réponse. Un état de plus de 30 jours est
+   ignoré et effacé. Si le canal est injoignable, le jeu reste
+   jouable en appel/message grâce aux boutons de secours. */
 var presence = {
-  client: null, code: "", secret: "", name: "", topic: "", status: "idle",
+  client: null, code: "", secret: "", name: "", topic: "", stateTopic: "", status: "idle",
   id: Math.random().toString(36).slice(2, 10),
-  peers: {}, heartbeat: null, checker: null, lastReply: {}, debounce: null
+  peers: {}, heartbeat: null, checker: null, lastReply: {}, debounce: null,
+  pendingState: null /* Dernier état de partie en mémoire, reçu avant même de commencer : appliqué au démarrage */
 };
 function presenceKey(code, secret){ return code + "|" + secret; }
 function hashLanes(str){
@@ -2015,8 +2031,7 @@ function presencePayload(type, name, code, extra){
   if (extra) Object.keys(extra).forEach(function(k){ msg[k] = extra[k]; });
   return presenceEncode(msg, code, presence.secret);
 }
-/* Le même canal chiffré transporte la présence, la question posée,
-   la réponse et le passage au tour suivant entre les deux téléphones. */
+/* Le canal de présence transporte les « je suis là » en direct. */
 function presencePublish(type, extra){
   if (!presence.client || presence.status !== "online") return false;
   try {
@@ -2024,6 +2039,22 @@ function presencePublish(type, extra){
       presencePayload(type, presence.name, presence.code, extra), { qos: type === "hello" || type === "bye" ? 0 : 1 });
     return true;
   } catch (e) { return false; }
+}
+/* L'état de la partie part en message RETENU : le broker le garde en
+   mémoire et le livre à l'autre téléphone dès qu'il se connecte,
+   même des heures ou des jours plus tard. Si la connexion est en
+   cours, le message est mis en file et part dès qu'elle revient. */
+function presencePublishState(snap){
+  if (!presence.client || !presence.stateTopic) return false;
+  try {
+    presence.client.publish(presence.stateTopic,
+      presencePayload("etat", presence.name, presence.code, snap), { qos: 1, retain: true });
+  } catch (e) { return false; }
+  return presence.status === "online";
+}
+function presenceClearState(){
+  if (!presence.client || !presence.stateTopic) return;
+  try { presence.client.publish(presence.stateTopic, "", { qos: 1, retain: true }); } catch (e) {}
 }
 function stopPresence(){
   if (presence.heartbeat) { clearInterval(presence.heartbeat); presence.heartbeat = null; }
@@ -2034,12 +2065,16 @@ function stopPresence(){
     try { c.publish(presence.topic, presencePayload("bye", presence.name, presence.code), { qos: 0 }); } catch (e) {}
     try { c.end(true); } catch (e) {}
   }
-  presence.code = ""; presence.secret = ""; presence.topic = ""; presence.peers = {}; presence.status = "idle";
+  presence.code = ""; presence.secret = ""; presence.topic = ""; presence.stateTopic = "";
+  presence.peers = {}; presence.status = "idle"; presence.pendingState = null;
 }
 function startPresence(name, code, secret){
+  var changedGame = presence.code && (presence.code !== code || presence.secret !== secret);
   stopPresence();
+  if (changedGame) distPeerKnown = "";
   presence.name = name; presence.code = code; presence.secret = secret;
   presence.topic = presenceTopic(code, secret);
+  presence.stateTopic = presence.topic + "/partie";
   if (typeof mqtt === "undefined") { presence.status = "error"; renderPresence(); return; }
   presence.status = "connecting";
   renderPresence();
@@ -2056,7 +2091,10 @@ function startPresence(name, code, secret){
   client.on("connect", function(){
     if (presence.client !== client) return;
     presence.status = "online";
-    client.subscribe(presence.topic);
+    /* S'abonner aussi au canal « partie » : la question ou la réponse
+       gardée en mémoire est livrée tout de suite, même si elle a été
+       posée pendant qu'on n'était pas disponible. */
+    client.subscribe([presence.topic, presence.stateTopic]);
     presencePublish("hello");
     if (presence.heartbeat) clearInterval(presence.heartbeat);
     presence.heartbeat = setInterval(function(){ presencePublish("hello"); }, 12000);
@@ -2067,7 +2105,19 @@ function startPresence(name, code, secret){
   client.on("message", function(topic, payload){
     if (presence.client !== client) return;
     var msg = presenceDecode(payload.toString(), presence.code, presence.secret);
-    if (!msg || msg.id === presence.id) return;
+    if (!msg) return;
+    if (topic === presence.stateTopic) {
+      /* État de partie en mémoire (question / réponse / tour suivant).
+         Il ne prouve PAS que l'autre est en ligne en ce moment : on
+         retient juste son prénom, sans l'afficher en vert. */
+      if (msg.t !== "etat" || msg.id === presence.id) return;
+      var senderName = cleanText(msg.name, 20);
+      if (senderName && parseInt(msg.by, 10) !== distRole) distPeerKnown = senderName;
+      presence.pendingState = msg;
+      if (dist) distApplyState(msg); else renderPresence();
+      return;
+    }
+    if (msg.id === presence.id) return;
     var peerName = cleanText(msg.name, 20);
     if (!peerName) return;
     if (msg.t === "bye") {
@@ -2084,8 +2134,8 @@ function startPresence(name, code, secret){
       presencePublish("hello");
     }
     renderPresence();
-    /* Question posée, réponse, point de cœur, tour suivant :
-       tout arrive ici, déchiffré avec le code de partie. */
+    /* Ancienne version du jeu sur l'autre téléphone : ses messages en
+       direct sont encore compris ici. */
     if (dist && (msg.t === "ask" || msg.t === "answer" || msg.t === "heart" || msg.t === "next")) {
       distOnMessage(msg);
     }
@@ -2121,6 +2171,25 @@ function schedulePresence(){
 function presenceHtml(){
   var code = presence.code || distCodeValue();
   var peers = presencePeers();
+  if (!dist && presence.pendingState) {
+    var st = presence.pendingState, fromPeer = parseInt(st.by, 10) !== distRole;
+    var who = esc(cleanText(st.name, 20) || "L’autre joueur");
+    if (st.etape === "question" && fromPeer) {
+      return { cls: "online", html: "💌 <b>Une question t’attend en mémoire&nbsp;!</b> " + who +
+        " te l’a posée pendant que tu n’étais pas disponible. Écris ton prénom et touche « Connecter mon téléphone et commencer » : elle s’affichera tout de suite, et tu pourras répondre quand tu veux." };
+    }
+    if (st.etape === "reponse" && fromPeer) {
+      return { cls: "online", html: "💌 <b>La réponse t’attend en mémoire&nbsp;!</b> " + who +
+        " t’a répondu. Écris ton prénom et touche « Connecter mon téléphone et commencer » pour la découvrir." };
+    }
+    if (st.etape === "suivant" && fromPeer) {
+      return { cls: "online", html: "💌 <b>C’est à toi de poser la prochaine question&nbsp;!</b> " + who +
+        " a terminé son tour. Écris ton prénom et touche « Connecter mon téléphone et commencer »." };
+    }
+    if (st.etape === "question" && !fromPeer) {
+      return { cls: "", html: "💌 <b>Ta question est gardée en mémoire</b> pour l’autre joueur : il/elle la verra en ouvrant ton lien d’invitation, quand il/elle voudra. Touche « Connecter mon téléphone et commencer » pour reprendre ta partie." };
+    }
+  }
   if (presence.status === "idle") {
     return { cls: "", html: "👀 <b>Qui est connecté&nbsp;?</b> Écris ton prénom ci-dessus et envoie le lien d’invitation : dès que l’autre joueur l’ouvrira et écrira son prénom, <b>son prénom s’affichera ici en vert</b> — c’est ta preuve qu’il/elle est vraiment connecté·e avec toi." };
   }
@@ -2133,11 +2202,11 @@ function presenceHtml(){
   if (peers.gone.length) {
     var goneNames = peers.gone.map(function(peer){ return "<b>" + esc(peer.name) + "</b>"; }).join(", ");
     return { cls: "offline", html: "🔴 " + goneNames + " s’est déconnecté·e du code <b>" + esc(code) +
-      "</b>. Dès qu’il/elle reviendra avec ce même code, son prénom réapparaîtra ici en vert." };
+      "</b>. Pas grave : la question que tu poses reste en mémoire et il/elle la verra en revenant avec ton lien, quand il/elle voudra. Son prénom réapparaîtra ici en vert dès qu’il/elle sera de retour." };
   }
   if (presence.status === "online") {
     return { cls: "", html: "⏳ <b>" + esc(presence.name) + "</b>, tu es connecté·e avec le code <b>" + esc(code) +
-      "</b>. En attente de l’autre joueur : dès qu’il/elle touchera ton lien d’invitation et écrira son prénom, <b>son prénom s’affichera ici en vert</b>." };
+      "</b>. En attente de l’autre joueur : dès qu’il/elle touchera ton lien d’invitation et écrira son prénom, <b>son prénom s’affichera ici en vert</b>. Tu peux quand même commencer et poser ta question tout de suite : <b>elle restera en mémoire</b> pour lui/elle." };
   }
   if (presence.status === "error") {
     return { cls: "offline", html: "⚠️ Impossible de vérifier la présence de l’autre joueur pour le moment (connexion internet&nbsp;?). Le jeu reste jouable avec le code <b>" +
@@ -2201,7 +2270,7 @@ function startDistance(){
     deckPos: 0, done: 0,
     total: Math.min(selectedRounds, PACKS[selectedPack].questions.length),
     score: 0, phase: "", question: "", custom: false, answer: "",
-    heartGiven: false, guessDone: false, heartTurns: {}
+    heartGiven: false, guessDone: false, heartTurns: {}, stateKey: ""
   };
   $("homeView").classList.add("hidden");
   $("gameView").classList.add("hidden");
@@ -2210,6 +2279,9 @@ function startDistance(){
   window.scrollTo(0, 0);
   updatePresence();
   distNext();
+  /* Une question ou une réponse nous attendait en mémoire (posée
+     pendant qu'on n'était pas disponible) : on reprend exactement là. */
+  if (presence.pendingState) distApplyState(presence.pendingState);
 }
 function distCard(){ return parseCard(dist.deck[dist.deckPos]); }
 /* Tour 1 : le joueur 1 (celui qui invite) pose, le joueur 2 répond.
@@ -2219,7 +2291,13 @@ function distPeerName(){
   var peers = presencePeers();
   if (peers.active.length) return peers.active[0].name;
   if (peers.gone.length) return peers.gone[0].name;
+  if (distPeerKnown) return distPeerKnown;
   return "l’autre joueur";
+}
+function distRenderProgress(){
+  $("distProgressLabel").textContent = "Tour " + (dist.done + 1) + " sur " + dist.total + " · " + PACKS[selectedPack].name + " · à distance";
+  $("distProgressBar").style.width = Math.round((dist.done / dist.total) * 100) + "%";
+  if (dist.deck[dist.deckPos]) setHeat("distHeatLabel", "distHeatFill", distCard());
 }
 function distShowStage(id){
   ["distAskStage","distAnswerStage","distWaitStage","distRevealStage","distEndStage"].forEach(function(s){
@@ -2254,10 +2332,7 @@ function distNext(){
   if (dist.done >= dist.total || dist.deckPos >= dist.deck.length) { distEnd(); return; }
   dist.question = ""; dist.custom = false; dist.answer = "";
   dist.heartGiven = false; dist.guessDone = false; distChoice = null;
-  var card = distCard();
-  $("distProgressLabel").textContent = "Tour " + (dist.done + 1) + " sur " + dist.total + " · " + PACKS[selectedPack].name + " · à distance";
-  $("distProgressBar").style.width = Math.round((dist.done / dist.total) * 100) + "%";
-  setHeat("distHeatLabel", "distHeatFill", card);
+  distRenderProgress();
   distRenderScore();
   if (distIAsk()) distShowAsk();
   else distShowWaitAsk();
@@ -2272,8 +2347,8 @@ function distShowAsk(){
   $("distAskBadge").textContent = cardBadgeText(card);
   $("distAskQuestion").textContent = "« " + card.text + " »";
   $("distAskSub").textContent = card.type === "DEV"
-    ? "D’abord, devine dans ta tête ce que " + peer + " va répondre. Ensuite, pose-lui la question : elle s’affichera sur son téléphone. Si tu avais deviné juste, tu récolteras +2 points !"
-    : "Touche le bouton : ta question s’affichera sur le téléphone de " + peer + ", qui te répondra. Sa réponse s’affichera ici.";
+    ? "D’abord, devine dans ta tête ce que " + peer + " va répondre. Ensuite, pose-lui la question : elle s’affichera sur son téléphone — et s’il/elle n’est pas disponible maintenant, elle restera en mémoire jusqu’à ce qu’il/elle ouvre le lien. Si tu avais deviné juste, tu récolteras +2 points !"
+    : "Touche le bouton : ta question s’affichera sur le téléphone de " + peer + ". S’il/elle n’est pas en ligne ou pas disponible maintenant, elle restera en mémoire : il/elle la verra en ouvrant ton lien, quand il/elle voudra, et sa réponse t’attendra de la même façon.";
   $("distPoseBtn").textContent = "Poser cette question à " + peer + " 🎤";
   $("distOwnBtn").textContent = "Poser ma propre question à " + peer + " ✍️";
   $("distOwnInput").value = "";
@@ -2281,15 +2356,23 @@ function distShowAsk(){
   distShowStage("distAskStage");
 }
 function distPose(customText){
-  var card = distCard(), peer = distPeerName();
+  var card = distCard();
   dist.custom = !!customText;
   dist.question = customText || card.text;
+  dist.answer = ""; dist.heartGiven = false; dist.guessDone = false;
   dist.phase = "waitAnswer";
-  var sent = presencePublish("ask", { turn: dist.done, deckPos: dist.deckPos, q: customText || "" });
+  /* La question part en mémoire : l'autre la verra quand il ouvrira
+     le lien, même s'il n'est pas disponible maintenant. */
+  var sent = distPublishState("question");
+  distShowWaitAnswer(sent);
+}
+function distShowWaitAnswer(sent){
+  var peer = distPeerName();
+  dist.phase = "waitAnswer";
   $("distWaitWho").textContent = "🎤 Question posée par " + dist.name;
-  $("distWaitTitle").textContent = "Question envoyée à " + peer + " 💌";
-  $("distWaitSub").textContent = "« " + dist.question + " » — " + peer + " la voit sur son téléphone et te répond. Sa réponse s’affichera ici automatiquement." +
-    (sent ? "" : " (Connexion en cours : si rien n’arrive, dis-lui la question en appel ou par message, puis continue ci-dessous.)");
+  $("distWaitTitle").textContent = "Question gardée en mémoire pour " + peer + " 💌";
+  $("distWaitSub").textContent = "« " + dist.question + " » — même si " + peer + " n’est pas en ligne ou pas disponible maintenant, ta question reste en mémoire : elle s’affichera sur son téléphone dès qu’il/elle ouvrira ton lien d’invitation, quand il/elle voudra. Tu peux fermer cette page : sa réponse restera aussi en mémoire pour toi, et tu la retrouveras en revenant avec ton lien « revenir plus tard » ci-dessus." +
+    (sent ? "" : " (Connexion en cours : garde cette page ouverte un instant, ta question partira en mémoire dès que la connexion reviendra.)");
   $("distWaitBtn").textContent = peer + " m’a répondu en appel/message → continuer";
   distRenderScore();
   distShowStage("distWaitStage");
@@ -2301,7 +2384,7 @@ function distShowWaitAsk(){
   dist.phase = "waitAsk";
   $("distWaitWho").textContent = "💬 Tour " + (dist.done + 1) + " — à " + peer + " de poser la question";
   $("distWaitTitle").textContent = "En attente de la question de " + peer + "…";
-  $("distWaitSub").textContent = "C’est au tour de " + peer + " de te poser une question. Dès qu’il/elle la pose, elle s’affiche ici automatiquement et tu pourras répondre. Assure-toi que son prénom est affiché en vert ci-dessus.";
+  $("distWaitSub").textContent = "C’est au tour de " + peer + " de te poser une question. Dès qu’il/elle la pose, elle s’affiche ici automatiquement et tu pourras répondre. Et si tu dois partir, pas de souci : sa question restera en mémoire et tu la retrouveras en revenant avec ce même lien, quand tu voudras.";
   $("distWaitBtn").textContent = peer + " m’a posé sa question en appel/message → répondre";
   distShowStage("distWaitStage");
 }
@@ -2333,17 +2416,31 @@ function distShowAnswer(questionText, custom){
   window.scrollTo(0, 0);
 }
 function distSubmit(text){
-  var peer = distPeerName();
   dist.answer = text;
   dist.phase = "reveal";
-  presencePublish("answer", { turn: dist.done, a: text });
+  /* La réponse part en mémoire, comme la question : l'autre la verra
+     en revenant dans la partie, même s'il n'est pas là maintenant. */
+  distPublishState("reponse");
+  distShowOwnReveal(text);
+}
+function distShowOwnReveal(text){
+  var peer = distPeerName();
+  dist.phase = "reveal";
+  dist.answer = text;
   $("distRevealWho").textContent = "💬 Ta réponse est envoyée à " + peer;
   $("distRevealQuestion").textContent = "« " + dist.question + " »";
   $("distRevealAnswer").textContent = "« " + text + " »";
-  $("distMatchBanner").classList.add("hidden");
+  if (dist.heartTurns[dist.done]) {
+    $("distMatchBanner").textContent = "♥ " + peer + " t’a donné un point de cœur !";
+  } else {
+    $("distMatchBanner").textContent = "💌 Même si " + peer + " n’est pas disponible maintenant, ta réponse reste en mémoire : elle s’affichera quand il/elle reviendra dans la partie.";
+  }
+  $("distMatchBanner").classList.remove("hidden");
   $("distMatchBtn").classList.add("hidden");
   $("distHeartBtn").disabled = true;
-  $("distHeartBtn").textContent = "♥ " + peer + " peut te donner un point de cœur";
+  $("distHeartBtn").textContent = dist.heartTurns[dist.done]
+    ? "♥ " + peer + " t’a donné un point de cœur !"
+    : "♥ " + peer + " peut te donner un point de cœur";
   $("distNextBtn").textContent = dist.done + 1 >= dist.total
     ? "Voir le résultat 🏆"
     : "Tour suivant : à toi de poser la question à " + peer + " 🎤";
@@ -2358,13 +2455,20 @@ function distShowAnswerReceived(answerText){
   $("distRevealWho").textContent = "💬 La réponse de " + peer + " à ta question";
   $("distRevealQuestion").textContent = "« " + dist.question + " »";
   $("distRevealAnswer").textContent = "« " + answerText + " »";
-  $("distMatchBanner").classList.add("hidden");
   var canGuess = !dist.custom && card.type === "DEV" && answerText.indexOf("Je passe") !== 0;
-  $("distMatchBtn").classList.toggle("hidden", !canGuess);
-  $("distMatchBtn").disabled = false;
-  $("distMatchBtn").textContent = "🔮 J’avais deviné juste ! +2 points";
-  $("distHeartBtn").disabled = false;
-  $("distHeartBtn").textContent = "♥ Donner un point de cœur à " + peer;
+  $("distMatchBtn").classList.toggle("hidden", !(canGuess || dist.guessDone));
+  $("distMatchBtn").disabled = dist.guessDone;
+  $("distMatchBtn").textContent = dist.guessDone ? "🔮 Deviné juste : +2 points !" : "🔮 J’avais deviné juste ! +2 points";
+  if (dist.heartGiven) {
+    $("distMatchBanner").textContent = "♥ Tu as donné un point de cœur à " + peer + ".";
+    $("distMatchBanner").classList.remove("hidden");
+    $("distHeartBtn").disabled = true;
+    $("distHeartBtn").textContent = "♥ Point de cœur donné à " + peer + " !";
+  } else {
+    $("distMatchBanner").classList.add("hidden");
+    $("distHeartBtn").disabled = false;
+    $("distHeartBtn").textContent = "♥ Donner un point de cœur à " + peer;
+  }
   $("distNextBtn").textContent = dist.done + 1 >= dist.total
     ? "Voir le résultat 🏆"
     : "Tour suivant : " + peer + " te pose la question 🎤";
@@ -2375,6 +2479,82 @@ function distShowAnswerReceived(answerText){
 function distAdvance(){
   dist.done++; dist.deckPos++;
   distNext();
+}
+/* ---------- Mémoire de la partie ----------
+   À chaque action, l'état complet du tour est gardé en mémoire
+   (message retenu, chiffré) : question posée, réponse, point de
+   cœur, tour suivant. L'autre téléphone le reçoit dès qu'il se
+   connecte — en direct s'il est là, ou plus tard quand il ouvre le
+   lien. Personne n'a besoin d'être disponible en même temps. */
+function distStateKey(msg){
+  return [msg.turn, msg.etape, msg.deckPos, msg.q || "", msg.a || "",
+          msg.heart ? "1" : "0", msg.guess ? "1" : "0"].join("|");
+}
+function distPublishState(etape){
+  var snap = { by: dist.role, turn: dist.done, deckPos: dist.deckPos, etape: etape,
+               q: dist.question, custom: dist.custom, a: dist.answer || "",
+               heart: !!dist.heartGiven, guess: !!dist.guessDone, ts: Date.now() };
+  dist.stateKey = distStateKey(snap);
+  presence.pendingState = { t: "etat", id: presence.id, name: dist.name, by: snap.by,
+    turn: snap.turn, deckPos: snap.deckPos, etape: etape, q: snap.q, custom: snap.custom,
+    a: snap.a, heart: snap.heart, guess: snap.guess, ts: snap.ts };
+  return presencePublishState(snap);
+}
+function distReceiveHeart(turn){
+  if (dist.heartTurns[turn]) return;
+  dist.heartTurns[turn] = true;
+  dist.score += 1;
+  toast("♥ " + distPeerName() + " t’a donné un point de cœur !");
+}
+function distApplyState(msg){
+  if (!dist) return;
+  var turn = parseInt(msg.turn, 10), by = parseInt(msg.by, 10);
+  if (isNaN(turn) || turn < 0 || turn >= dist.total) return;
+  if (msg.ts && Date.now() - msg.ts > 30 * 24 * 3600 * 1000) {
+    /* État trop vieux : on l'oublie et on l'efface de la mémoire. */
+    presence.pendingState = null;
+    presenceClearState();
+    return;
+  }
+  var askerRole = turn % 2 === 0 ? 1 : 2;
+  if (msg.etape === "question" || msg.etape === "suivant") { if (by !== askerRole) return; }
+  else if (msg.etape === "reponse") { if (by !== 1 && by !== 2) return; }
+  /* « reponse » peut venir de celui qui répond, puis être republiée
+     par celui qui a posé quand il donne un point de cœur. */
+  else return;
+  var key = distStateKey(msg);
+  if (key === dist.stateKey) return; /* déjà affiché : ne rien effacer */
+  if (turn < dist.done) return; /* tour déjà passé */
+  if (turn === dist.done && dist.phase === "reveal" && msg.etape === "question") return;
+  if (turn === dist.done && dist.phase === "answer" && msg.etape === "question" && dist.question) return;
+  dist.stateKey = key;
+  var dp = parseInt(msg.deckPos, 10);
+  dist.done = turn;
+  if (!isNaN(dp) && dp >= 0 && dp < dist.deck.length) dist.deckPos = dp;
+  dist.question = cleanText(msg.q, 280);
+  dist.custom = !!msg.custom;
+  dist.answer = cleanText(msg.a, 280);
+  dist.guessDone = !!msg.guess;
+  var iAsk = distIAsk();
+  if (msg.etape === "question") {
+    dist.heartGiven = false; dist.answer = "";
+    distRenderProgress();
+    if (iAsk) distShowWaitAnswer(true); /* ma question, déjà en mémoire */
+    else distShowAnswer(dist.question || distCard().text, dist.custom);
+  } else if (msg.etape === "reponse") {
+    dist.heartGiven = !!msg.heart;
+    distRenderProgress();
+    if (!iAsk && msg.heart) distReceiveHeart(turn);
+    if (iAsk) distShowAnswerReceived(dist.answer || "Je passe mon tour cette fois 🤫");
+    else distShowOwnReveal(dist.answer || "Je passe mon tour cette fois 🤫");
+  } else { /* suivant : celui qui a posé a lancé le tour d'après */
+    if (!iAsk && msg.heart) distReceiveHeart(turn);
+    dist.done = turn + 1;
+    dist.deckPos = (isNaN(dp) ? dist.deckPos : dp) + 1;
+    dist.question = ""; dist.custom = false; dist.answer = "";
+    dist.heartGiven = false; dist.guessDone = false;
+    distNext();
+  }
 }
 /* Messages de l'autre téléphone : question posée, réponse, point de
    cœur, tour suivant. Tout texte reçu est nettoyé avant affichage. */
@@ -2388,9 +2568,7 @@ function distOnMessage(msg){
     if (!isNaN(dp) && dp >= 0 && dp < dist.deck.length) dist.deckPos = dp;
     if (dist.done >= dist.total) { distEnd(); return; }
     var q = cleanText(msg.q, 280);
-    $("distProgressLabel").textContent = "Tour " + (dist.done + 1) + " sur " + dist.total + " · " + PACKS[selectedPack].name + " · à distance";
-    $("distProgressBar").style.width = Math.round((dist.done / dist.total) * 100) + "%";
-    setHeat("distHeatLabel", "distHeatFill", distCard());
+    distRenderProgress();
     distShowAnswer(q || distCard().text, !!q);
   } else if (msg.t === "answer") {
     if (turn !== dist.done || !distIAsk()) return;
@@ -2399,9 +2577,7 @@ function distOnMessage(msg){
   } else if (msg.t === "heart") {
     var iAskedThatTurn = (turn % 2 === 0) === (dist.role === 1);
     if (iAskedThatTurn || dist.heartTurns[turn]) return;
-    dist.heartTurns[turn] = true;
-    dist.score += 1;
-    toast("♥ " + distPeerName() + " t’a donné un point de cœur !");
+    distReceiveHeart(turn);
     if (dist.phase === "reveal" && turn === dist.done) {
       $("distHeartBtn").textContent = "♥ " + distPeerName() + " t’a donné un point de cœur !";
       $("distMatchBanner").textContent = "♥ Point de cœur reçu de " + distPeerName() + " !";
@@ -2464,6 +2640,7 @@ $("distMatchBtn").addEventListener("click", function(){
   if (dist.guessDone || !distIAsk()) return;
   dist.guessDone = true;
   dist.score += 2;
+  distPublishState("reponse");
   this.disabled = true;
   this.textContent = "🔮 Deviné juste : +2 points !";
   $("distMatchBanner").textContent = "🔮 Tu connais bien " + distPeerName() + " : +2 points !";
@@ -2473,23 +2650,45 @@ $("distMatchBtn").addEventListener("click", function(){
 $("distHeartBtn").addEventListener("click", function(){
   if (dist.heartGiven || !distIAsk()) return;
   dist.heartGiven = true;
-  presencePublish("heart", { turn: dist.done });
+  distPublishState("reponse");
   this.disabled = true;
   this.textContent = "♥ Point de cœur envoyé à " + distPeerName() + " !";
   $("distMatchBanner").textContent = "♥ Tu as donné un point de cœur à " + distPeerName() + ".";
   $("distMatchBanner").classList.remove("hidden");
 });
 $("distNextBtn").addEventListener("click", function(){
-  /* Celui qui a posé lance le tour suivant des deux côtés ;
-     celui qui a répondu peut aussi avancer manuellement au besoin. */
-  if (distIAsk()) presencePublish("next", { turn: dist.done });
+  /* Celui qui a posé lance le tour suivant des deux côtés, en
+     mémoire : l'autre le retrouvera en revenant, même plus tard.
+     Celui qui a répondu avance de son côté et posera sa question. */
+  if (distIAsk()) distPublishState("suivant");
   distAdvance();
+});
+/* Lien personnel pour revenir dans la même partie plus tard :
+   même code, même clé secrète, mon rôle et mon prénom. La question
+   ou la réponse en mémoire m'attendra à mon retour. À garder pour
+   soi, comme le lien d'invitation. */
+function distResumeUrl(){
+  var params = new URLSearchParams();
+  params.set("code", dist ? dist.code : distCodeValue());
+  params.set("pack", selectedPack);
+  params.set("chaleur", intensity);
+  params.set("cartes", String(selectedRounds));
+  params.set("prenom", dist ? dist.name : cleanText($("distName").value, 20));
+  params.set("role", String(distRole));
+  params.set("salon", ensureDistSecret());
+  return GAME_INVITE_URL + "?" + params.toString() + "#distance";
+}
+$("distResumeBtn").addEventListener("click", function(){
+  copyText(distResumeUrl(), function(){
+    toast("Lien copié ✓ Garde-le pour toi : en le rouvrant plus tard, tu retrouveras ta partie et la question ou la réponse gardée en mémoire.");
+  });
 });
 $("distQuitBtn").addEventListener("click", function(){ quitToHome("distance"); });
 $("distHomeBtn").addEventListener("click", function(){ quitToHome(); });
 $("distReplayBtn").addEventListener("click", function(){
   quitToHome("distance");
   distRole = 1;
+  distPeerKnown = "";
   distSecret = newDistSecret();
   $("distCode").value = String(Math.floor(1000 + Math.random() * 9000));
   refreshInviteLink();
@@ -2534,23 +2733,35 @@ function handleInviteLink(){
     b.setAttribute("aria-pressed", parseInt(b.getAttribute("data-rounds"), 10) === selectedRounds);
   });
   $("distCode").value = code;
-  distRole = 2; /* je rejoins par le lien : l'autre pose la première question, je réponds */
+  /* Lien d'invitation : rôle 2, je réponds d'abord. Lien personnel
+     « revenir plus tard » : je reprends mon rôle, quel qu'il soit. */
+  distRole = parseInt(params.get("role"), 10) === 1 ? 1 : 2;
   var salon = String(params.get("salon") || "");
   distSecret = /^[A-Za-z0-9_-]{16,64}$/.test(salon) ? salon : newDistSecret();
+  var myName = cleanText(params.get("prenom") || "", 20);
+  if (myName) $("distName").value = myName;
   renderPackChips();
   refreshInviteLink();
   var inviter = cleanText(params.get("inviteur") || "", 20);
-  $("distFeedback").textContent = "💌 Invitation reçue" + (inviter ? " de " + inviter : "") +
-    " : tu es dans la partie " + code + ", avec " + distSettingsText() +
-    " déjà choisis pour vous deux. Écris ton prénom ci-dessus, puis touche « Connecter mon téléphone et commencer » : " +
-    (inviter || "l’autre joueur") + " te posera la première question, tu répondras, puis ce sera à ton tour de lui poser la suivante." +
-    (!unlocked[selectedPack]
-      ? " Attention : ce pack est premium, débloque-le avec ton code de déblocage pour jouer avec les mêmes cartes."
-      : "");
+  if (inviter) distPeerKnown = inviter;
+  var premiumNote = !unlocked[selectedPack]
+    ? " Attention : ce pack est premium, débloque-le avec ton code de déblocage pour jouer avec les mêmes cartes."
+    : "";
+  if (distRole === 1) {
+    $("distFeedback").textContent = "🔗 Tu reprends ta partie " + code + ", avec " + distSettingsText() +
+      ". Touche « Connecter mon téléphone et commencer » : la question ou la réponse gardée en mémoire s’affichera tout de suite, même si l’autre joueur n’est pas en ligne en ce moment." + premiumNote;
+  } else {
+    $("distFeedback").textContent = "💌 Invitation reçue" + (inviter ? " de " + inviter : "") +
+      " : tu es dans la partie " + code + ", avec " + distSettingsText() +
+      " déjà choisis pour vous deux. Écris ton prénom ci-dessus, puis touche « Connecter mon téléphone et commencer » : " +
+      (inviter || "l’autre joueur") + " te posera la première question, tu répondras, puis ce sera à ton tour de lui poser la suivante. " +
+      "Et si une question t’a déjà été posée pendant que tu n’étais pas disponible, elle t’attend en mémoire et s’affichera dès que tu commenceras." + premiumNote;
+  }
   renderPresence();
+  if (myName) updatePresence(); /* aller chercher tout de suite l'état en mémoire */
   setTimeout(function(){
     document.getElementById("distance").scrollIntoView({ behavior: "smooth" });
-    try { $("distName").focus({ preventScroll: true }); } catch (e) { $("distName").focus(); }
+    if (!myName) { try { $("distName").focus({ preventScroll: true }); } catch (e) { $("distName").focus(); } }
   }, 80);
   return true;
 }
