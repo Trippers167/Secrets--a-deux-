@@ -5,9 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<!-- Politique de sécurité : seuls le jeu lui-même, PayPal (paiement)
-     et les polices Google sont autorisés. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.paypal.com https://*.paypal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://www.paypalobjects.com https://*.paypal.com; frame-src https://www.paypal.com https://*.paypal.com; connect-src 'self' https://www.paypal.com https://*.paypal.com; media-src 'self'; object-src 'none'; base-uri 'none'; form-action https://www.paypal.com https://*.paypal.com">
+<!-- Politique de sécurité : seuls le jeu lui-même, PayPal (paiement),
+     les polices Google et le canal de présence entre les deux téléphones
+     (librairie MQTT via jsdelivr, broker EMQX en wss — seul le prénom
+     transite, pour montrer que l'autre joueur est connecté) sont autorisés. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.paypal.com https://*.paypal.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://www.paypalobjects.com https://*.paypal.com; frame-src https://www.paypal.com https://*.paypal.com; connect-src 'self' https://www.paypal.com https://*.paypal.com wss://broker.emqx.io:8084; media-src 'self'; object-src 'none'; base-uri 'none'; form-action https://www.paypal.com https://*.paypal.com">
 <meta name="theme-color" content="#2a0e22">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -400,6 +402,15 @@ footer{padding-bottom:132px}
 .dist-connect-banner{background:var(--plum);color:var(--plum-ink);border-radius:16px;padding:14px 18px;font-weight:700;margin:0 0 16px;text-align:center}
 .dist-connect-banner b{color:#ff8fab;letter-spacing:.15em}
 .dist-code-chip{display:inline-block;background:var(--accent-soft);color:var(--accent);font-weight:900;letter-spacing:.2em;padding:7px 16px;border-radius:999px}
+.presence-panel{background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.2);border-radius:16px;padding:15px 18px;margin:0 0 16px;font-weight:700;color:#f3cfdd}
+.presence-panel b{color:#fff}
+.presence-panel.online{border-color:#35d07f;background:rgba(53,208,127,.15);color:#eafff3}
+.presence-panel.offline{border-color:#e05c5c}
+.presence-dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#35d07f;margin-right:9px;vertical-align:baseline;animation:presencePulse 1.6s ease-in-out infinite}
+@keyframes presencePulse{0%,100%{box-shadow:0 0 0 0 rgba(53,208,127,.55)}50%{box-shadow:0 0 0 7px rgba(53,208,127,0)}}
+.score-chip .dot.online{background:#35d07f;animation:presencePulse 1.6s ease-in-out infinite}
+.score-chip.waiting{color:var(--muted)}
+.dist-connect-banner.online{box-shadow:inset 0 0 0 2px #35d07f}
 @media (prefers-color-scheme:dark){.dist-code-chip{color:#ffb3c8}}
 </style>
 </head>
@@ -495,7 +506,7 @@ footer{padding-bottom:132px}
 
       <div class="distance-card" id="distance">
         <h3>Mode 2 · <em>Connectez vos deux téléphones</em> et jouez à distance</h3>
-        <p><strong>Oui, les deux joueurs se connectent entre eux</strong> — voici exactement comment. Le <strong>code de partie à 4 chiffres est le lien entre vos deux téléphones</strong> : quand vous entrez tous les deux le même code, avec les mêmes réglages (pack, chaleur, nombre de cartes choisis ci-dessus), vos téléphones sont reliés dans la même partie et reçoivent exactement les mêmes cartes, dans le même ordre. Chacun répond en secret sur son écran, puis vous révélez en même temps, en appel ou par message. Aucun compte, aucune inscription : le code suffit, ça démarre tout de suite, sans erreur de connexion.</p>
+        <p><strong>Oui, les deux joueurs se connectent entre eux</strong> — voici exactement comment. Le <strong>code de partie à 4 chiffres est le lien entre vos deux téléphones</strong> : quand vous entrez tous les deux le même code, avec les mêmes réglages (pack, chaleur, nombre de cartes choisis ci-dessus), vos téléphones sont reliés dans la même partie et reçoivent exactement les mêmes cartes, dans le même ordre. Chacun répond en secret sur son écran, puis vous révélez en même temps, en appel ou par message. Aucun compte, aucune inscription : le code suffit. Et tu n’as pas à deviner si l’autre est là : <strong>dès qu’il/elle se connecte avec le même code, son prénom s’affiche en vert</strong>, ici et pendant toute la partie.</p>
         <div class="connect-diagram" aria-label="Schéma : le téléphone du joueur 1 et celui du joueur 2 sont reliés par le même code de partie">
           <div class="connect-phone">📱<span>Joueur 1</span></div>
           <div class="connect-link">même code à 4 chiffres<span class="line"></span>🔗 reliés dans la même partie</div>
@@ -505,12 +516,12 @@ footer{padding-bottom:132px}
           <div class="connect-step"><b>Joueur 1 — celui qui invite</b><ol>
             <li>Touche « Créer un code » ci-dessous.</li>
             <li>Touche « Copier l’invitation » et envoie-la à l’autre joueur avec le lien du jeu (WhatsApp, texto…).</li>
-            <li>Touche « Connecter mon téléphone et commencer ».</li>
+            <li>Attends de voir <strong>le prénom de l’autre joueur s’afficher en vert</strong> ci-dessous : c’est la preuve qu’il/elle est connecté·e. Puis touche « Connecter mon téléphone et commencer ».</li>
           </ol></div>
           <div class="connect-step"><b>Joueur 2 — celui qui rejoint</b><ol>
             <li>Ouvre le lien du jeu reçu.</li>
             <li>Choisis les mêmes réglages que le joueur 1 (ils sont écrits dans l’invitation).</li>
-            <li>Entre le code reçu ci-dessous et touche « Connecter mon téléphone et commencer » : vous êtes reliés, la partie est la même des deux côtés.</li>
+            <li>Entre ton prénom et le code reçu ci-dessous : <strong>le prénom du joueur 1 s’affiche en vert</strong> quand vous êtes reliés. Touche ensuite « Connecter mon téléphone et commencer ».</li>
           </ol></div>
         </div>
         <div class="distance-fields">
@@ -523,12 +534,13 @@ footer{padding-bottom:132px}
             <input id="distCode" type="text" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off">
           </div>
         </div>
+        <p class="presence-panel" id="distPresence" role="status" aria-live="polite">👀 <b>Qui est connecté&nbsp;?</b> Écris ton prénom et le code ci-dessus : dès que l’autre joueur entrera le même code sur son téléphone, <b>son prénom s’affichera ici en vert</b> — c’est ta preuve qu’il/elle est vraiment connecté·e avec toi.</p>
         <div class="distance-actions">
           <button class="btn btn-primary" type="button" id="distStartBtn">🔗 Connecter mon téléphone et commencer</button>
           <button class="btn btn-ghost" type="button" id="distGenBtn">1 · Créer notre code</button>
           <button class="btn btn-ghost" type="button" id="distInviteBtn">2 · Copier l’invitation à envoyer à l’autre</button>
         </div>
-        <p class="distance-note" id="distFeedback" role="status">En résumé : un joueur crée le code et l’envoie à l’autre ; l’autre entre le même code sur son téléphone. À partir de là, vos deux téléphones sont connectés à la même partie. Vos réponses, elles, restent secrètes sur chaque téléphone jusqu’à la révélation que vous faites ensemble, en appel ou par message.</p>
+        <p class="distance-note" id="distFeedback" role="status">En résumé : un joueur crée le code et l’envoie à l’autre ; l’autre entre son prénom et le même code sur son téléphone. Chacun voit alors le prénom de l’autre s’afficher en vert : vous savez que vous êtes vraiment connectés. Seul ton prénom est partagé pour cette présence — tes réponses, elles, restent secrètes sur ton téléphone jusqu’à la révélation que vous faites ensemble, en appel ou par message.</p>
       </div>
     </div>
   </section>
@@ -565,7 +577,7 @@ footer{padding-bottom:132px}
           <details><summary>C’est un abonnement&nbsp;? On va me recharger chaque mois&nbsp;?</summary><p>Non. C’est un paiement unique : 2,99&nbsp;$&nbsp;CA pour un pack, 6,99&nbsp;$&nbsp;CA pour les trois. Rien d’autre ne sera prélevé ensuite.</p></details>
           <details><summary>Je pourrai rejouer demain, ou sur un autre téléphone&nbsp;?</summary><p>Oui. Ton code est réutilisable : garde-le précieusement, entre-le à chaque visite ou sur un autre appareil, et tes packs se débloquent à nouveau. Aucun compte à créer, aucun mot de passe à retenir.</p></details>
           <details><summary>Et si je paie et que quelque chose bloque&nbsp;?</summary><p>Garde ta confirmation PayPal et envoie-la au vendeur avec le message préparé dans la fenêtre d’achat : ton paiement est retracé par son numéro de transaction, et ton code te sera envoyé. Tu ne paies jamais deux fois pour le même pack.</p></details>
-          <details><summary>On peut jouer si on n’est pas ensemble&nbsp;? Comment les deux joueurs se connectent-ils&nbsp;?</summary><p>Oui : les deux joueurs se connectent entre eux avec un code de partie à 4 chiffres. Un joueur crée le code et l’envoie à l’autre avec le lien du jeu ; l’autre entre le même code sur son téléphone, avec les mêmes réglages. Vos deux téléphones sont alors reliés dans la même partie — mêmes cartes, même ordre — et vous révélez vos réponses en même temps, en appel ou par message.</p></details>
+          <details><summary>On peut jouer si on n’est pas ensemble&nbsp;? Comment les deux joueurs se connectent-ils&nbsp;?</summary><p>Oui : les deux joueurs se connectent entre eux avec un code de partie à 4 chiffres. Un joueur crée le code et l’envoie à l’autre avec le lien du jeu ; l’autre entre le même code sur son téléphone, avec les mêmes réglages. Vos deux téléphones sont alors reliés dans la même partie — mêmes cartes, même ordre — et chacun voit le prénom de l’autre s’afficher en vert dès qu’il/elle est connecté·e, pour être sûr que l’autre est bien là. Vous révélez ensuite vos réponses en même temps, en appel ou par message.</p></details>
         </div>
       </div>
     </div>
@@ -644,7 +656,7 @@ footer{padding-bottom:132px}
       <p>Vous êtes dans la même pièce, avec un seul téléphone qui passe de main en main. À chaque tour, un écran dit « Passe le téléphone à… » : les autres regardent ailleurs. Le joueur appuie sur « Je suis prêt·e » et la carte n’apparaît que pour lui. Après sa réponse, le téléphone passe au joueur suivant, jusqu’à la révélation.</p>
 
       <h3 class="how-sub">À distance : les deux joueurs se connectent entre eux</h3>
-      <p>Vous n’êtes pas ensemble&nbsp;? <strong>Les deux joueurs se connectent l’un à l’autre avec un code de partie commun.</strong> Concrètement : le joueur 1 crée un code à 4 chiffres dans la section «&nbsp;Connectez vos deux téléphones&nbsp;» et l’envoie au joueur 2 avec le lien du jeu (le bouton «&nbsp;Copier l’invitation&nbsp;» prépare le message). Le joueur 2 ouvre le lien, choisit les mêmes réglages (pack, chaleur, nombre de cartes — écrits dans l’invitation), entre le même code et touche «&nbsp;Connecter mon téléphone et commencer&nbsp;». Vos deux téléphones sont alors reliés dans la même partie : le code synchronise le paquet, vous recevez exactement les mêmes cartes dans le même ordre, sans compte à créer. Chacun répond en secret sur son écran — ta réponse ne quitte jamais ton téléphone avant que tu la révèles — puis, quand vous êtes prêts tous les deux, comptez «&nbsp;3, 2, 1&nbsp;» en appel ou par message et touchez «&nbsp;Révéler en même temps&nbsp;». Lisez-vous vos réponses, déclarez le match s’il y en a un, et passez à la carte suivante, plus chaude. Pendant toute la partie à distance, un bandeau en haut de l’écran vous rappelle votre code de connexion commun.</p>
+      <p>Vous n’êtes pas ensemble&nbsp;? <strong>Les deux joueurs se connectent l’un à l’autre avec un code de partie commun.</strong> Concrètement : le joueur 1 crée un code à 4 chiffres dans la section «&nbsp;Connectez vos deux téléphones&nbsp;» et l’envoie au joueur 2 avec le lien du jeu (le bouton «&nbsp;Copier l’invitation&nbsp;» prépare le message). Le joueur 2 ouvre le lien, choisit les mêmes réglages (pack, chaleur, nombre de cartes — écrits dans l’invitation), entre le même code et touche «&nbsp;Connecter mon téléphone et commencer&nbsp;». Vos deux téléphones sont alors reliés dans la même partie : <strong>chacun voit le prénom de l’autre s’afficher en vert</strong> — c’est la preuve que l’autre est vraiment connecté — et le code synchronise le paquet, vous recevez exactement les mêmes cartes dans le même ordre, sans compte à créer. Chacun répond en secret sur son écran — ta réponse ne quitte jamais ton téléphone avant que tu la révèles — puis, quand vous êtes prêts tous les deux, comptez «&nbsp;3, 2, 1&nbsp;» en appel ou par message et touchez «&nbsp;Révéler en même temps&nbsp;». Lisez-vous vos réponses, déclarez le match s’il y en a un, et passez à la carte suivante, plus chaude. Pendant toute la partie à distance, un bandeau en haut de l’écran affiche le prénom de l’autre joueur en vert tant qu’il/elle est connecté·e (en rouge s’il/elle se déconnecte), avec votre code de connexion commun.</p>
 
       <h3 class="how-sub">Comment on gagne des points</h3>
       <p>Le score de chaque joueur est affiché en haut de l’écran pendant toute la partie.</p>
@@ -766,7 +778,7 @@ footer{padding-bottom:132px}
       </div>
       <button class="quit-btn" type="button" id="distQuitBtn">Quitter la partie</button>
     </div>
-    <p class="dist-connect-banner" id="distConnectBanner" role="status">🔗 Vos deux téléphones sont reliés par le code <b>····</b> — mêmes cartes, même ordre, des deux côtés.</p>
+    <p class="dist-connect-banner" id="distConnectBanner" role="status">⏳ Connexion au code <b>····</b> en cours… le prénom de l’autre joueur s’affichera ici dès qu’il/elle sera connecté·e.</p>
     <div class="score-chips" id="distScoreChips"></div>
     <div class="heat-wrap"><div class="heat-label" id="distHeatLabel">Chaleur : Doux 🔥</div><div class="heat-bar"><i id="distHeatFill" style="width:33%"></i></div></div>
 
@@ -898,6 +910,7 @@ footer{padding-bottom:132px}
 <div class="toast hidden" id="toast" role="status"></div>
 
 <script src="https://www.paypal.com/sdk/js?client-id=BAAIdUUxEYTAgOjjyWKQtHTs_EOxyD9TWvqNXqr7UAVTRQ_VVwuFKZ1drhEnzImcTR4fBGd9bJHDco01G4&amp;components=hosted-buttons&amp;disable-funding=venmo&amp;currency=CAD"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
 <script>
 "use strict";
 var COLORS = ["#c2184f","#7b2d8b","#e07a1f","#1f7a6d","#2d5aa8","#a8730a"];
@@ -1690,7 +1703,7 @@ function distInviteText(){
   var code = distCodeValue() || "????";
   return "Ce soir, on joue à Secrets à deux, connectés entre nous chacun sur notre téléphone 😏 Ouvre le lien du jeu que je t’envoie, choisis " +
     distSettingsText() + ", puis dans « Connectez vos deux téléphones » entre notre code de connexion " + code +
-    " et touche « Connecter mon téléphone et commencer ». Avec le même code, nos deux téléphones sont reliés dans la même partie : mêmes cartes, même ordre. On répond en secret et on révèle en même temps. Tu vas rougir 🔥";
+    " et touche « Connecter mon téléphone et commencer ». Avec le même code, nos deux téléphones sont reliés dans la même partie : mêmes cartes, même ordre, et je verrai ton prénom s’afficher en vert dès que tu seras connecté·e. On répond en secret et on révèle en même temps. Tu vas rougir 🔥";
 }
 function ensureDistCode(){
   if (distCodeValue().length !== 4) {
@@ -1700,20 +1713,226 @@ function ensureDistCode(){
 }
 $("distGenBtn").addEventListener("click", function(){
   $("distCode").value = String(Math.floor(1000 + Math.random() * 9000));
-  $("distFeedback").textContent = "Notre code de connexion : " + $("distCode").value + ". Étape suivante : copie l’invitation et envoie-la à l’autre joueur avec le lien du jeu. Quand il/elle entrera ce même code sur son téléphone, vos deux téléphones seront connectés à la même partie.";
+  $("distFeedback").textContent = "Notre code de connexion : " + $("distCode").value + ". Étape suivante : copie l’invitation et envoie-la à l’autre joueur avec le lien du jeu. Quand il/elle entrera son prénom et ce même code, son prénom s’affichera en vert ci-dessus : tu sauras qu’il/elle est vraiment connecté·e.";
+  updatePresence();
 });
 $("distInviteBtn").addEventListener("click", function(){
   ensureDistCode();
+  updatePresence();
   copyText(distInviteText(), function(){
     $("distFeedback").textContent = "Invitation copiée ✓ Colle-la dans ta conversation avec l’autre joueur, avec le lien du jeu. Dès qu’il/elle entrera le code, vos téléphones seront reliés. Toi, touche « Connecter mon téléphone et commencer ».";
   });
 });
 $("distCode").addEventListener("input", function(){
   this.value = this.value.replace(/\D/g, "").slice(0, 4);
+  schedulePresence();
 });
+
+
+/* ---------- Présence en direct : voir le prénom de l'autre joueur ----------
+   Les deux téléphones se rejoignent sur un canal éphémère dérivé du code
+   de partie (MQTT sur le broker public EMQX, en wss). Seul le prénom
+   transite, chiffré avec le code de partie (illisible sans le code),
+   en battement de cœur toutes les 12 s : dès que l'autre entre
+   le même code, son prénom s'affiche en vert des deux côtés. Les réponses
+   ne quittent jamais le téléphone. Si le canal est injoignable, le jeu
+   reste jouable et l'écran le dit honnêtement. */
+var presence = {
+  client: null, code: "", name: "", topic: "", status: "idle",
+  id: Math.random().toString(36).slice(2, 10),
+  peers: {}, heartbeat: null, checker: null, lastReply: {}, debounce: null
+};
+function presenceTopic(code){
+  var str = "secrets-a-deux|presence|" + code, h1 = 0x811c9dc5, h2 = 0x9e3779b9, i;
+  for (i = 0; i < str.length; i++) {
+    h1 = Math.imul(h1 ^ str.charCodeAt(i), 16777619);
+    h2 = Math.imul(h2 ^ str.charCodeAt(i), 2246822519);
+  }
+  return "secrets-a-deux/v1/" + (h1 >>> 0).toString(16) + (h2 >>> 0).toString(16);
+}
+function presencePeers(){
+  var now = Date.now(), active = [], gone = [];
+  Object.keys(presence.peers).forEach(function(id){
+    var peer = presence.peers[id];
+    if (!peer.gone && now - peer.lastSeen < 40000) active.push(peer);
+    else gone.push(peer);
+  });
+  return { active: active, gone: gone };
+}
+/* Le prénom ne voyage jamais en clair sur le canal public : il est chiffré
+   avec une clé dérivée du code de partie, que seuls les deux joueurs
+   connaissent. Sans le code, le message est illisible. */
+function presenceKeystream(code, nonce, length){
+  var seed = 0x811c9dc5, str = "secrets-a-deux|cle|" + code + "|" + nonce, i, out = [];
+  for (i = 0; i < str.length; i++) seed = Math.imul(seed ^ str.charCodeAt(i), 16777619);
+  var x = seed >>> 0 || 1;
+  for (i = 0; i < length; i++) {
+    x ^= x << 13; x ^= x >>> 17; x ^= x << 5; x = x >>> 0;
+    out.push(x & 0xff);
+  }
+  return out;
+}
+function presenceEncode(msg, code){
+  var nonce = Math.random().toString(36).slice(2, 10);
+  var plain = unescape(encodeURIComponent(JSON.stringify(msg)));
+  var key = presenceKeystream(code, nonce, plain.length), cipher = "", i;
+  for (i = 0; i < plain.length; i++) cipher += String.fromCharCode(plain.charCodeAt(i) ^ key[i]);
+  return nonce + "." + btoa(cipher);
+}
+function presenceDecode(payload, code){
+  var parts = String(payload).split(".");
+  if (parts.length !== 2) return null;
+  var cipher;
+  try { cipher = atob(parts[1]); } catch (e) { return null; }
+  var key = presenceKeystream(code, parts[0], cipher.length), plain = "", i;
+  for (i = 0; i < cipher.length; i++) plain += String.fromCharCode(cipher.charCodeAt(i) ^ key[i]);
+  try { return JSON.parse(decodeURIComponent(escape(plain))); } catch (e) { return null; }
+}
+function presencePayload(type, name, code){
+  return presenceEncode({ t: type, id: presence.id, name: name }, code);
+}
+function presencePublish(type){
+  if (!presence.client || presence.status !== "online") return;
+  try {
+    presence.client.publish(presence.topic,
+      presencePayload(type, presence.name, presence.code), { qos: 0 });
+  } catch (e) {}
+}
+function stopPresence(){
+  if (presence.heartbeat) { clearInterval(presence.heartbeat); presence.heartbeat = null; }
+  if (presence.checker) { clearInterval(presence.checker); presence.checker = null; }
+  if (presence.client) {
+    var c = presence.client;
+    presence.client = null;
+    try { c.publish(presence.topic, presencePayload("bye", presence.name, presence.code), { qos: 0 }); } catch (e) {}
+    try { c.end(true); } catch (e) {}
+  }
+  presence.code = ""; presence.topic = ""; presence.peers = {}; presence.status = "idle";
+}
+function startPresence(name, code){
+  stopPresence();
+  presence.name = name; presence.code = code;
+  presence.topic = presenceTopic(code);
+  if (typeof mqtt === "undefined") { presence.status = "error"; renderPresence(); return; }
+  presence.status = "connecting";
+  renderPresence();
+  var client;
+  try {
+    client = mqtt.connect("wss://broker.emqx.io:8084/mqtt", {
+      clientId: "sad-" + presence.id + "-" + Date.now().toString(36),
+      clean: true, reconnectPeriod: 4000, connectTimeout: 12000, keepalive: 30,
+      will: { topic: presence.topic, qos: 0, retain: false,
+              payload: presencePayload("bye", name, code) }
+    });
+  } catch (e) { presence.status = "error"; renderPresence(); return; }
+  presence.client = client;
+  client.on("connect", function(){
+    if (presence.client !== client) return;
+    presence.status = "online";
+    client.subscribe(presence.topic);
+    presencePublish("hello");
+    if (presence.heartbeat) clearInterval(presence.heartbeat);
+    presence.heartbeat = setInterval(function(){ presencePublish("hello"); }, 12000);
+    if (presence.checker) clearInterval(presence.checker);
+    presence.checker = setInterval(renderPresence, 5000);
+    renderPresence();
+  });
+  client.on("message", function(topic, payload){
+    if (presence.client !== client) return;
+    var msg = presenceDecode(payload.toString(), presence.code);
+    if (!msg || msg.id === presence.id) return;
+    var peerName = cleanText(msg.name, 20);
+    if (!peerName) return;
+    if (msg.t === "hello") {
+      var known = presence.peers[msg.id] && !presence.peers[msg.id].gone;
+      presence.peers[msg.id] = { name: peerName, lastSeen: Date.now(), gone: false };
+      /* Répondre tout de suite à un nouveau venu pour qu'il nous voie
+         sans attendre le prochain battement de cœur. */
+      if (!known && Date.now() - (presence.lastReply[msg.id] || 0) > 5000) {
+        presence.lastReply[msg.id] = Date.now();
+        presencePublish("hello");
+      }
+      renderPresence();
+    } else if (msg.t === "bye") {
+      presence.peers[msg.id] = { name: peerName, lastSeen: Date.now(), gone: true };
+      renderPresence();
+    }
+  });
+  client.on("offline", function(){
+    if (presence.client !== client) return;
+    if (presence.status === "online") { presence.status = "connecting"; renderPresence(); }
+  });
+  client.on("error", function(){
+    if (presence.client !== client) return;
+    if (presence.status !== "online") { presence.status = "error"; renderPresence(); }
+  });
+}
+function updatePresence(){
+  var name = cleanText($("distName").value, 20);
+  var code = distCodeValue();
+  if (!name || code.length !== 4) {
+    if (presence.client || presence.status !== "idle") stopPresence();
+    renderPresence();
+    return;
+  }
+  if (presence.code === code && presence.client) {
+    if (presence.name !== name) { presence.name = name; presencePublish("hello"); renderPresence(); }
+    return;
+  }
+  startPresence(name, code);
+}
+function schedulePresence(){
+  if (presence.debounce) clearTimeout(presence.debounce);
+  presence.debounce = setTimeout(updatePresence, 600);
+}
+function presenceHtml(){
+  var code = presence.code || distCodeValue();
+  var peers = presencePeers();
+  if (presence.status === "idle") {
+    return { cls: "", html: "👀 <b>Qui est connecté&nbsp;?</b> Écris ton prénom et le code ci-dessus : dès que l’autre joueur entrera le même code sur son téléphone, <b>son prénom s’affichera ici en vert</b> — c’est ta preuve qu’il/elle est vraiment connecté·e avec toi." };
+  }
+  if (peers.active.length) {
+    var names = peers.active.map(function(peer){ return "<b>" + esc(peer.name) + "</b>"; }).join(", ");
+    return { cls: "online", html: "<span class=\"presence-dot\"></span>" + names +
+      (peers.active.length > 1 ? " sont connectés" : " est connecté·e") +
+      " avec toi par le code <b>" + esc(code) + "</b> — mêmes cartes, même ordre, des deux côtés. Vous pouvez jouer&nbsp;!" };
+  }
+  if (peers.gone.length) {
+    var goneNames = peers.gone.map(function(peer){ return "<b>" + esc(peer.name) + "</b>"; }).join(", ");
+    return { cls: "offline", html: "🔴 " + goneNames + " s’est déconnecté·e du code <b>" + esc(code) +
+      "</b>. Dès qu’il/elle reviendra avec ce même code, son prénom réapparaîtra ici en vert." };
+  }
+  if (presence.status === "online") {
+    return { cls: "", html: "⏳ <b>" + esc(presence.name) + "</b>, tu es connecté·e avec le code <b>" + esc(code) +
+      "</b>. En attente de l’autre joueur : dès qu’il/elle entrera ce même code sur son téléphone, <b>son prénom s’affichera ici en vert</b>." };
+  }
+  if (presence.status === "error") {
+    return { cls: "offline", html: "⚠️ Impossible de vérifier la présence de l’autre joueur pour le moment (connexion internet&nbsp;?). Le jeu reste jouable avec le code <b>" +
+      esc(code) + "</b>, mais assure-toi par message que l’autre a bien entré ce même code." };
+  }
+  return { cls: "", html: "⏳ Connexion au code <b>" + esc(code) +
+    "</b> en cours… le prénom de l’autre joueur s’affichera ici dès qu’il/elle sera connecté·e." };
+}
+function renderPresence(){
+  var panel = $("distPresence");
+  if (panel) {
+    var state = presenceHtml();
+    panel.className = "presence-panel" + (state.cls ? " " + state.cls : "");
+    panel.innerHTML = state.html;
+  }
+  if (dist) distRenderScore();
+}
+window.addEventListener("pagehide", function(){ presencePublish("bye"); });
+$("distName").addEventListener("input", schedulePresence);
 
 function startDistance(){
   if (!unlocked[selectedPack]) { openUnlock(selectedPack); return; }
+  if (!cleanText($("distName").value, 20)) {
+    $("distFeedback").textContent = "Écris d’abord ton prénom ci-dessus : c’est lui qui s’affichera en vert sur le téléphone de l’autre joueur, pour qu’il/elle sache que tu es vraiment connecté·e.";
+    $("distName").focus();
+    $("distName").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
   /* Aucun cul-de-sac : sans code, on en crée un et la partie démarre ;
      l’autre joueur entre ce même code (affiché en haut de l’écran de
      partie) et reçoit les mêmes cartes dans le même ordre. */
@@ -1732,6 +1951,7 @@ function startDistance(){
   $("endView").classList.add("hidden");
   $("distanceView").classList.remove("hidden");
   window.scrollTo(0, 0);
+  updatePresence();
   distNext();
 }
 function distCard(){ return parseCard(dist.deck[dist.deckPos]); }
@@ -1741,10 +1961,26 @@ function distShowStage(id){
   });
 }
 function distRenderScore(){
-  $("distScoreChips").innerHTML =
-    '<span class="score-chip"><span class="dot" style="background:' + COLORS[0] + '"></span>' + esc(dist.name) +
-    ' <b>' + dist.score + '</b></span><span class="dist-code-chip">🔗 Code commun ' + esc(dist.code) + '</span>';
-  $("distConnectBanner").innerHTML = "🔗 Vos deux téléphones sont connectés entre vous par le code <b>" + esc(dist.code) + "</b> — mêmes cartes, même ordre, des deux côtés. L’autre joueur doit avoir entré ce même code.";
+  var peers = presencePeers();
+  var chips = '<span class="score-chip"><span class="dot" style="background:' + COLORS[0] + '"></span>' + esc(dist.name) +
+    ' <b>' + dist.score + '</b></span>';
+  if (peers.active.length) {
+    chips += peers.active.map(function(peer){
+      return '<span class="score-chip"><span class="dot online"></span>' + esc(peer.name) + ' · connecté·e</span>';
+    }).join("");
+  } else if (peers.gone.length) {
+    chips += peers.gone.map(function(peer){
+      return '<span class="score-chip waiting">🔴 ' + esc(peer.name) + ' · déconnecté·e</span>';
+    }).join("");
+  } else {
+    chips += '<span class="score-chip waiting">⏳ En attente de l’autre joueur…</span>';
+  }
+  chips += '<span class="dist-code-chip">🔗 Code commun ' + esc(dist.code) + '</span>';
+  $("distScoreChips").innerHTML = chips;
+  var state = presenceHtml();
+  var banner = $("distConnectBanner");
+  banner.className = "dist-connect-banner" + (state.cls === "online" ? " online" : "");
+  banner.innerHTML = state.html;
 }
 function distNext(){
   if (dist.done >= dist.total || dist.deckPos >= dist.deck.length) { distEnd(); return; }
@@ -1845,7 +2081,8 @@ $("distHomeBtn").addEventListener("click", function(){ quitToHome(); });
 $("distReplayBtn").addEventListener("click", function(){
   quitToHome("distance");
   $("distCode").value = String(Math.floor(1000 + Math.random() * 9000));
-  $("distFeedback").textContent = "Nouveau code de connexion créé : " + $("distCode").value + ". Envoie-le à l’autre joueur pour reconnecter vos deux téléphones, puis recommencez ensemble.";
+  $("distFeedback").textContent = "Nouveau code de connexion créé : " + $("distCode").value + ". Envoie-le à l’autre joueur : dès qu’il/elle l’entrera, son prénom réapparaîtra en vert ci-dessus, puis recommencez ensemble.";
+  updatePresence();
 });
 document.addEventListener("click", function(e){
   var c = e.target.closest("[data-dist-choice]");
