@@ -11,7 +11,28 @@
      clé du lien d'invitation) et un signal de trafic anonyme (session
      aléatoire, état, mode, langue — aucune donnée personnelle) pour le
      tableau de bord administrateur caché (?admin=1). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.paypal.com https://*.paypal.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://www.paypalobjects.com https://*.paypal.com; frame-src https://www.paypal.com https://*.paypal.com; connect-src 'self' https://www.paypal.com https://*.paypal.com wss://broker.emqx.io:8084; media-src 'self'; object-src 'none'; base-uri 'none'; form-action https://www.paypal.com https://*.paypal.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.paypal.com https://*.paypal.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://www.paypalobjects.com https://*.paypal.com; frame-src https://www.paypal.com https://*.paypal.com; connect-src 'self' https://www.paypal.com https://*.paypal.com wss://broker.emqx.io:8084; media-src 'self'; manifest-src 'self' data:; object-src 'none'; base-uri 'none'; form-action https://www.paypal.com https://*.paypal.com">
+<script>
+/* Anti-clickjacking : GitHub Pages ne permet pas l'en-tête
+   X-Frame-Options / frame-ancestors, et frame-ancestors est ignoré
+   en balise meta. Si le jeu est intégré dans un iframe d'un autre
+   site, on affiche un avertissement avec sortie vers le vrai lien.
+   L'aperçu Muse et le développement local restent autorisés, et
+   l'APK Android charge la page en plein écran (pas d'iframe). */
+(function(){try{
+  if(window.top===window.self)return;
+  var r=document.referrer||"";
+  if(/(^|\.)muse\.ai\//.test(r)||/localhost|127\.0\.0\.1/.test(r))return;
+  document.addEventListener("DOMContentLoaded",function(){
+    var d=document.createElement("div");
+    d.setAttribute("style","position:fixed;inset:0;z-index:99999;background:#2a0e22;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;font-family:sans-serif");
+    d.innerHTML="<div style='font-size:22px;font-weight:700'>Secrets à deux</div>"+
+      "<p style='max-width:420px;line-height:1.5'>Pour ta sécurité, le jeu ne se joue pas intégré dans un autre site. Ouvre le lien officiel :</p>"+
+      "<a href='https://trippers167.github.io/Secrets--a-deux-/' target='_top' rel='noopener' style='background:#e91e63;color:#fff;padding:14px 22px;border-radius:14px;text-decoration:none;font-weight:700'>Ouvrir le jeu officiel</a>";
+    document.body.appendChild(d);
+  });
+}catch(e){}})();
+</script>
 <meta name="theme-color" content="#2a0e22">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">

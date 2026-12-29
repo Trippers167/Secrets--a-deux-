@@ -1,0 +1,4 @@
+Contact: https://github.com/Trippers167
+Expires: 2027-12-28T00:00:00.000Z
+Preferred-Languages: fr, en, es
+Canonical: https://trippers167.github.io/Secrets--a-deux-/.well-known/security.txt
