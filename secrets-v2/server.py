@@ -43,13 +43,46 @@ def trim_rooms(rooms):
             del rooms[key]
 
 def pair(room):
-    order = list(room['players']); n = room['round']
+    order = list(room['players']); n = room['round'] + max(0,room['game']-1)
     return order[n % len(order)], order[(n + 1) % len(order)]
+
+def mark_seen(room, qid):
+    room["seen_in_room"].add(qid)
+    for p in room["players"].values():
+        p["history"] = clean_history(p["history"]+[qid])
+
+def start_match(room, daily=False):
+    room["game"] += 1
+    room["round"] = 0
+    room["daily"] = daily
+    room["questions"] = build_deck(room["mode"], [p["history"] for p in room["players"].values()])
+    if daily:
+        cards = pool(room["mode"])
+        selected = cards[datetime.now(timezone.utc).date().toordinal() % len(cards)]
+        room["questions"] = [selected] + [c for c in room["questions"] if c["id"] != selected["id"]][:7]
+    room["seen_in_room"] = set()
+    room["ready"] = set()
+    room["guesses"] = room["correct"] = room["skipped"] = 0
+    for p in room["players"].values():
+        p["score"] = p["guesses"] = p["correct"] = 0
+    room["secret"] = room["result"] = None
+    room["phase"] = "answer"
+    mark_seen(room, room["questions"][0]["id"])
+
+def report_result(room):
+    guesses, correct = room["guesses"], room["correct"]
+    # This is game accuracy, not a psychological assessment.
+    return {"correct": correct, "guesses": guesses, "skipped": room["skipped"],
+            "percent": round(100 * correct / guesses) if guesses else None}
+
+def online(player):
+    return bool(player["ws"] and not player["ws"].closed)
+
 
 def view(room, me):
     data = {'type':'state','room':room['code'],'mode':room['mode'],'host':room['host'], 'you':me,
-        'phase':room['phase'],'daily':room.get('daily',False),'round':min(room['round']+1,len(room['questions'])),'total':len(room['questions']),
-        'players':[{'id':i,'name':p['name'],'score':p['score'],'online': bool(p['ws'] and not p['ws'].closed)} for i,p in room['players'].items()]}
+        'phase':room['phase'],'game':room['game'],'daily':room.get('daily',False),'round':min(room['round']+1,len(room['questions'])),'total':len(room['questions']),
+        'players':[{'id':i,'name':p['name'],'score':p['score'],'guesses':p['guesses'],'correct':p['correct'],'ready':i in room['ready'],'online':online(p)} for i,p in room['players'].items()]}
     if room['phase'] in ('answer','guess','reveal'):
         a,g = pair(room); card = room['questions'][room['round']]; content=localize(card,room['players'][me]['lang'])
         data.update(answerer=a,guesser=g,question=content['question'],options=content['options'],question_id=card['id'],heat=card['heat'])
@@ -58,6 +91,7 @@ def view(room, me):
             if result.get('skipped'): data['result']={'skipped':True}
             else:
                 data['result']={'correct':result['correct'],'answer':option_label(result['answer'],content),'guess':option_label(result['guess'],content)}
+    if room['phase']=='finished': data['summary']=report_result(room)
     return data
 
 async def send(ws, data):
@@ -95,9 +129,9 @@ async def ws_route(request):
                     if not isinstance(mode,str) or mode not in MODES or not name or obj.get('adult') is not True: await err('Choisis un nom, un mode et confirme avoir 18 ans.'); continue
                     if len(rooms)>=MAX_ROOMS: await err('Serveur occupé. Réessaie plus tard.'); continue
                     rid = token(16); pid = token(12)
-                    room = {'code':rid,'mode':mode,'host':pid,'players':{},'phase':'lobby','round':0,'questions':[],'seen_in_room':set(),'daily':obj.get('daily') is True, 'secret':None,'result':None,'active':now}
+                    room = {'code':rid,'mode':mode,'host':pid,'players':{},'phase':'lobby','game':0,'ready':set(),'guesses':0,'correct':0,'skipped':0,'round':0,'questions':[],'seen_in_room':set(),'daily':obj.get('daily') is True, 'secret':None,'result':None,'active':now}
                     rooms[rid]=room; player=pid
-                    room['players'][pid]={'name':name,'token':token(),'score':0,'ws':ws,'lang':valid_lang(obj.get('lang')),'history':clean_history(obj.get('history'))}
+                    room['players'][pid]={'name':name,'token':token(),'score':0,'guesses':0,'correct':0,'ws':ws,'lang':valid_lang(obj.get('lang')),'history':clean_history(obj.get('history'))}
                 else:
                     rid = obj.get('room')
                     candidate = rooms.get(rid) if isinstance(rid,str) else None
@@ -108,7 +142,7 @@ async def ws_route(request):
                         if candidate['phase']!='lobby': await err('La partie a déjà commencé.'); continue
                         if len(candidate['players']) >= (2 if candidate['mode']=='couple' else 12): await err('La partie est complète.'); continue
                         if any(p['name'].casefold()==name.casefold() for p in candidate['players'].values()): await err('Ce prénom est déjà utilisé.'); continue
-                        player=token(12); room=candidate; room['players'][player]={'name':name,'token':token(),'score':0,'ws':ws,'lang':valid_lang(obj.get('lang')),'history':clean_history(obj.get('history'))}
+                        player=token(12); room=candidate; room['players'][player]={'name':name,'token':token(),'score':0,'guesses':0,'correct':0,'ws':ws,'lang':valid_lang(obj.get('lang')),'history':clean_history(obj.get('history'))}
                     else:
                         pid=obj.get('player'); cred=obj.get('token'); p=candidate['players'].get(pid) if isinstance(pid,str) else None
                         if not p or not isinstance(cred,str) or not secrets.compare_digest(p['token'],cred): await err('Session expirée. Rejoins une nouvelle partie.'); continue
@@ -130,19 +164,18 @@ async def ws_route(request):
                 room=None; player=None; await send(ws,{'type':'left'}); continue
             elif kind=='start' and phase=='lobby' and player==room['host']:
                 if len(room['players'])<2 or any(not p['ws'] or p['ws'].closed for p in room['players'].values()): await err('Attends que tous les joueurs soient connectés.'); continue
-                room['questions']=build_deck(room['mode'],[p['history'] for p in room['players'].values()])
-                if room.get('daily'):
-                    cards=pool(room['mode']); selected=cards[datetime.now(timezone.utc).date().toordinal()%len(cards)]
-                    deck=[c for c in room['questions'] if c['id']!=selected['id']]
-                    room['questions']=[selected]+deck[:7]
-                room['seen_in_room']={room['questions'][0]['id']}
-                room['phase']='answer'
+                start_match(room, daily=room.get("daily",False))
+            elif kind=='rematch_ready' and phase=='finished' and obj.get('game')==room['game']:
+                if obj.get('ready') is False: room['ready'].discard(player)
+                else: room['ready'].add(player)
+                if len(room['players'])>=2 and all(online(p) for p in room['players'].values()) and room['ready']==set(room['players']):
+                    start_match(room, daily=False)
             elif kind=='change' and phase=='answer' and player==pair(room)[0]:
                 histories=[p['history'] for p in room['players'].values()]
                 new_card=replacement(room['mode'],room['questions'],room['round'],histories,room['seen_in_room'])
                 if not new_card or new_card['id'] in room['seen_in_room']:
                     await err('Tu as vu toutes les autres questions disponibles.'); continue
-                room['questions'][room['round']]=new_card; room['seen_in_room'].add(new_card['id'])
+                room['questions'][room['round']]=new_card; mark_seen(room,new_card['id'])
             elif kind=='answer' and phase=='answer' and player==pair(room)[0]:
                 options=room['questions'][room['round']]['languages']['fr']['options']; answer=answer_value(obj.get('value'),options)
                 if answer is None: await err('Choisis une réponse.'); continue
@@ -151,19 +184,21 @@ async def ws_route(request):
                 card=room['questions'][room['round']]; options=card['languages']['fr']['options']; guessed=answer_value(obj.get('value'),options)
                 if guessed is None: await err('Choisis une réponse.'); continue
                 correct=matches(guessed,room['secret'],card); answer=room['secret']; room['players'][player]['score']+=10 if correct else 0
+                room['guesses']+=1;room['correct']+=int(correct)
+                room['players'][player]['guesses']+=1;room['players'][player]['correct']+=int(correct)
                 room['result']={'correct':correct,'answer':answer,'guess':guessed}; room['secret']=None; room['phase']='reveal'
             elif kind=='skip' and phase in ('answer','guess') and player==pair(room)[0 if phase=='answer' else 1]:
-                room['result']={'skipped':True}; room['secret']=None; room['phase']='reveal'
+                room['skipped']+=1;room['result']={'skipped':True}; room['secret']=None; room['phase']='reveal'
             elif kind=='next' and phase=='reveal' and player==room['host']:
                 room['round']+=1; room['secret']=None; room['result']=None
                 room['phase']='finished' if room['round']>=len(room['questions']) else 'answer'
-                if room['phase']=='answer': room['seen_in_room'].add(room['questions'][room['round']]['id'])
+                if room['phase']=='answer': mark_seen(room,room['questions'][room['round']]['id'])
             else: await err('Action non disponible pour ce joueur.'); continue
             await broadcast(room)
     finally:
         app[SOCKETS].discard(ws)
         if room and player and room['players'].get(player,{}).get('ws') is ws:
-            room['players'][player]['ws']=None; await broadcast(room)
+            room['players'][player]['ws']=None; room['ready'].discard(player); await broadcast(room)
     return ws
 
 @web.middleware
@@ -178,7 +213,7 @@ async def asset(request):
     name=request.match_info['name']
     if name not in ('app.js','style.css'): raise web.HTTPNotFound()
     return web.FileResponse(BASE/'static'/name)
-async def health(request): return web.json_response({'ok':True,'version':'2.0-alpha'})
+async def health(request): return web.json_response({'ok':True,'version':'2.1-complicite'})
 async def cleanup_rooms(app):
     async def sweep():
         while True:
