@@ -65,7 +65,7 @@ async def broadcast(room):
     for i,p in list(room['players'].items()): await send(p['ws'], view(room,i))
 
 async def ws_route(request):
-    allowed = os.getenv('PUBLIC_ORIGIN', f'{request.scheme}://{request.host}').rstrip('/')
+    allowed = (os.getenv('PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL') or f'{request.scheme}://{request.host}').rstrip('/')
     if request.headers.get('Origin') != allowed: raise web.HTTPForbidden(text='Origine non autorisée')
     app = request.app; rooms = app[ROOMS]
     if len(app[SOCKETS]) >= MAX_SOCKETS: raise web.HTTPServiceUnavailable()
