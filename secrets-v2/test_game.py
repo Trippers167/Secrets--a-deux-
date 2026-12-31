@@ -58,6 +58,59 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
         await a.send_json({'type':'answer','value':'Un souvenir unique'});await self.until(a,'state','guess');clear=await self.until(b,'state','guess')
         self.assertNotIn('result',clear);self.assertNotIn('Un souvenir unique',str(clear))
         await b.send_json({'type':'guess','value':'un souvenir unique'});reveal=await self.until(a,'state','reveal');self.assertTrue(reveal['result']['correct'])
+    async def test_summary_rematch_consent_and_question_history(self):
+        a,sa=await self.create(); b,sb=await self.join(sa['room'])
+        await a.send_json({'type':'start'})
+        q=await self.until(a,'state','answer'); await self.until(b,'state','answer'); used=[]
+        for index in range(q['total']):
+            used.append(q['question_id'])
+            asker=a if q['answerer']==sa['player'] else b
+            guesser=b if asker is a else a
+            if index < 3:
+                await asker.send_json({'type':'answer','value':0})
+                await self.until(a,'state','guess'); await self.until(b,'state','guess')
+                await guesser.send_json({'type':'guess','value':0 if index<2 else 1})
+            else:
+                await asker.send_json({'type':'skip'})
+            await self.until(a,'state','reveal');await self.until(b,'state','reveal')
+            await a.send_json({'type':'next'})
+            phase='finished' if index==q['total']-1 else 'answer'
+            q=await self.until(a,'state',phase);await self.until(b,'state',phase)
+        self.assertEqual(q['summary'],{'correct':2,'guesses':3,'skipped':5,'percent':67})
+        self.assertNotIn('answer',q['summary'])
+        self.assertEqual(sum(p['score'] for p in q['players']),20)
+        await a.send_json({'type':'rematch_ready','game':q['game'],'ready':True})
+        finished=await self.until(a,'state','finished');await self.until(b,'state','finished')
+        self.assertTrue(finished['players'][0]['ready']);self.assertFalse(finished['players'][1]['ready'])
+        await b.send_json({'type':'rematch_ready','game':q['game'],'ready':True})
+        new=await self.until(a,'state','answer');await self.until(b,'state','answer')
+        self.assertEqual(new['game'],2);self.assertEqual(new['room'],sa['room'])
+        self.assertNotIn(new['question_id'],used);self.assertEqual(new['answerer'],sb['player'])
+        self.assertEqual(sum(p['score'] for p in new['players']),0)
+        self.assertTrue(all(not p['ready'] for p in new['players']))
+        await b.send_json({'type':'rematch_ready','game':1,'ready':True});await self.until(b,'error')
+    async def test_twelve_players_capacity_and_round(self):
+        host,hs=await self.create('friends')
+        clients=[host];sessions=[hs]
+        for i in range(11):
+            ws,ss=await self.join(hs['room'],f'P{i}')
+            clients.append(ws);sessions.append(ss)
+        overflow=await self.socket()
+        await overflow.send_json({'type':'join','room':hs['room'],'name':'Extra','adult':True})
+        self.assertIn('complète',(await self.until(overflow,'error'))['message'])
+        await host.send_json({'type':'start'})
+        states=[await self.until(ws,'state','answer') for ws in clients]
+        self.assertTrue(all(len(st['players'])==12 for st in states))
+        self.assertEqual(len(set(st['question_id'] for st in states)),1)
+        await host.send_json({'type':'answer','value':2})
+        for ws in clients: await self.until(ws,'state','guess')
+        await clients[1].send_json({'type':'guess','value':2})
+        results=[await self.until(ws,'state','reveal') for ws in clients]
+        self.assertTrue(all(st['result']['correct'] for st in results))
+        self.assertTrue(all(st['players'][1]['score']==10 for st in results))
+    async def test_zero_guesses_has_no_percentage(self):
+        from server import report_result
+        self.assertEqual(report_result({'guesses':0,'correct':0,'skipped':8})['percent'],None)
     async def test_age_origin_and_http(self):
         r=await self.client.get('/'); self.assertEqual(r.status,200); self.assertIn('Secrets',await r.text());self.assertEqual(r.headers['Cache-Control'],'no-store')
         r=await self.client.get('/health'); self.assertTrue((await r.json())['ok'])
