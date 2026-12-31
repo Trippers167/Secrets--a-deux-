@@ -308,3 +308,5 @@ button{cursor:pointer;min-height:44px}
 .ranking li{display:grid;grid-template-columns:35px 1fr auto;align-items:center;gap:10px;padding:10px 12px;text-align:left;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.05)}
 .ranking li b{color:var(--gold)}.ranking li span{overflow-wrap:anywhere}
 .result-stage h3{margin:22px 0 8px;font-size:18px}.result-stage .sub{margin:4px 0}.result-stage .form-note{margin:5px 0}
+
+.join-section{margin-top:1rem;border-top:1px solid rgba(255,255,255,.16);padding-top:.75rem}.join-section .field{margin:.5rem 0}.room-code-card{width:100%;border:1px solid rgba(255,92,138,.3);border-radius:12px;padding:12px;box-sizing:border-box;text-align:center}.room-code-card label{display:block;margin-bottom:6px}.room-code-card .invite-field{font-size:1.15rem;letter-spacing:.16em;font-weight:700;text-align:center}.room-code-card .btn{margin-top:8px}.room-code-card .form-note{margin:6px 0 0}

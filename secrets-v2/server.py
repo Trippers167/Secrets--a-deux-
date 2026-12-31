@@ -13,6 +13,18 @@ SOCKETS = web.AppKey("sockets", set)
 from question_bank import MODES, pool, build_deck, clean_history, valid_lang, replacement, localize
 
 def token(n=24): return secrets.token_urlsafe(n)
+ROOM_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+def new_join_code(rooms):
+    existing = {r["join_code"] for r in rooms.values()}
+    while True:
+        code = "".join(secrets.choice(ROOM_CODE_ALPHABET) for _ in range(10))
+        if code not in existing: return code
+
+def find_by_join_code(rooms, value):
+    if not isinstance(value, str) or len(value) > 32: return None
+    code = "".join(c for c in value.upper() if not c.isspace() and c != "-")
+    if len(code) != 10 or any(c not in ROOM_CODE_ALPHABET for c in code): return None
+    return next((r for r in rooms.values() if r["join_code"] == code), None)
 def cleaned(s, limit): return ' '.join(s.strip().split())[:limit] if isinstance(s, str) else ''
 def answer_value(value, options):
     if isinstance(value,int) and not isinstance(value,bool) and 0<=value<len(options): return value
@@ -80,7 +92,7 @@ def online(player):
 
 
 def view(room, me):
-    data = {'type':'state','room':room['code'],'mode':room['mode'],'host':room['host'], 'you':me,
+    data = {'type':'state','room':room['code'],'join_code':room['join_code'],'mode':room['mode'],'host':room['host'], 'you':me,
         'phase':room['phase'],'game':room['game'],'daily':room.get('daily',False),'round':min(room['round']+1,len(room['questions'])),'total':len(room['questions']),
         'players':[{'id':i,'name':p['name'],'score':p['score'],'guesses':p['guesses'],'correct':p['correct'],'ready':i in room['ready'],'online':online(p)} for i,p in room['players'].items()]}
     if room['phase'] in ('answer','guess','reveal'):
@@ -129,12 +141,12 @@ async def ws_route(request):
                     if not isinstance(mode,str) or mode not in MODES or not name or obj.get('adult') is not True: await err('Choisis un nom, un mode et confirme avoir 18 ans.'); continue
                     if len(rooms)>=MAX_ROOMS: await err('Serveur occupé. Réessaie plus tard.'); continue
                     rid = token(16); pid = token(12)
-                    room = {'code':rid,'mode':mode,'host':pid,'players':{},'phase':'lobby','game':0,'ready':set(),'guesses':0,'correct':0,'skipped':0,'round':0,'questions':[],'seen_in_room':set(),'daily':obj.get('daily') is True, 'secret':None,'result':None,'active':now}
+                    room = {'code':rid,'join_code':new_join_code(rooms),'mode':mode,'host':pid,'players':{},'phase':'lobby','game':0,'ready':set(),'guesses':0,'correct':0,'skipped':0,'round':0,'questions':[],'seen_in_room':set(),'daily':obj.get('daily') is True, 'secret':None,'result':None,'active':now}
                     rooms[rid]=room; player=pid
                     room['players'][pid]={'name':name,'token':token(),'score':0,'guesses':0,'correct':0,'ws':ws,'lang':valid_lang(obj.get('lang')),'history':clean_history(obj.get('history'))}
                 else:
                     rid = obj.get('room')
-                    candidate = rooms.get(rid) if isinstance(rid,str) else None
+                    candidate = find_by_join_code(rooms, obj.get('code')) if kind == 'join' and 'code' in obj else (rooms.get(rid) if isinstance(rid,str) else None)
                     if candidate is None: await err('Partie introuvable ou expirée.'); continue
                     if kind == 'join':
                         name=cleaned(obj.get('name'),24)
@@ -213,7 +225,7 @@ async def asset(request):
     name=request.match_info['name']
     if name not in ('app.js','style.css'): raise web.HTTPNotFound()
     return web.FileResponse(BASE/'static'/name)
-async def health(request): return web.json_response({'ok':True,'version':'2.1-complicite'})
+async def health(request): return web.json_response({'ok':True,'version':'2.2-code-salon'})
 async def cleanup_rooms(app):
     async def sweep():
         while True:

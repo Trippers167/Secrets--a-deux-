@@ -44,6 +44,23 @@ try:
         b.locator('#rematch').click();expect(a.locator('#roundNo')).to_contain_text('1 / 8')
         expect(b.locator('#instruction')).to_contain_text('Réponds en secret')
         expect(a.locator('#players')).not_to_contain_text('10 pts')
+        # Fresh contexts: open the same home address independently, without sharing a URL.
+        c3=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
+        c4=browser.new_context(viewport={'width':360,'height':800},is_mobile=True,has_touch=True)
+        host=c3.new_page(); guest=c4.new_page()
+        for page in (host,guest):
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            page.goto(url); expect(page.locator('#connection')).to_contain_text('Connecté au serveur')
+            page.locator('#adult').check()
+        host.locator('#name').fill('Camille');host.locator('#enterBtn').click()
+        expect(host.locator('#roomCodeOut')).to_be_visible()
+        code=host.locator('#roomCodeOut').input_value()
+        guest.locator('#name').fill('Morgan');guest.locator('#joinCode').fill('INVALID')
+        guest.locator('#joinBtn').click();expect(guest.locator('#error')).to_contain_text('10 lettres')
+        guest.locator('#joinCode').fill(code.lower());guest.locator('#joinBtn').click()
+        expect(guest.locator('#players')).to_contain_text('Camille')
+        expect(host.locator('#players')).to_contain_text('Morgan')
+        host.locator('#start').click();expect(guest.locator('#instruction')).to_contain_text('choisit sa réponse')
         assert not errors,errors
         assert a.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
         assert b.evaluate('document.documentElement.scrollWidth <= window.innerWidth')

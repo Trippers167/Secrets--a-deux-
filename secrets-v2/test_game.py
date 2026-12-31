@@ -20,6 +20,28 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
         a=await self.socket();await a.send_json({'type':'create','name':'Alex','mode':mode,'adult':True});sess=await self.until(a,'session');await self.until(a,'state','lobby');return a,sess
     async def join(self,room,name='Sam'):
         b=await self.socket();await b.send_json({'type':'join','room':room,'name':name,'adult':True});sess=await self.until(b,'session');await self.until(b,'state','lobby');return b,sess
+    async def test_manual_code_join_and_invalid_code(self):
+        a, sa = await self.create()
+        # A separate host has a different human-readable code.
+        other, so = await self.create()
+        from server import ROOMS
+        rooms = self.server.app[ROOMS]
+        code = rooms[sa["room"]]["join_code"]
+        self.assertRegex(code, r"^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$")
+        self.assertNotEqual(code, rooms[so["room"]]["join_code"])
+        b = await self.socket()
+        await b.send_json({"type":"join","code":"INVALID","name":"Sam","adult":True})
+        self.assertIn("introuvable", (await self.until(b,"error"))["message"])
+        await b.send_json({"type":"join","code":code[:5].lower()+"-"+code[5:].lower(),"name":"Sam","adult":True})
+        sb = await self.until(b,"session")
+        self.assertEqual(sb["room"],sa["room"])
+        bs = await self.until(b,"state","lobby")
+        self.assertEqual(bs["join_code"],code)
+        self.assertEqual(len(bs["players"]),2)
+        await a.send_json({"type":"start"})
+        await self.until(a,"state","answer")
+        await self.until(b,"state","answer")
+
     async def test_couple_round_reconnect_and_completion(self):
         a,sa=await self.create(); room=sa['room']; b,sb=await self.join(room)
         c=await self.socket();await c.send_json({'type':'join','room':room,'name':'Extra','adult':True});self.assertIn('complète',(await self.until(c,'error'))['message'])
