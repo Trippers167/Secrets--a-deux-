@@ -24,6 +24,26 @@ try:
         a.locator('#start').click();expect(a.locator('#instruction')).to_contain_text('Réponds en secret');a.locator('#options button').nth(1).click();a.locator('#submit').click();expect(b.locator('#instruction')).to_contain_text('Devine sa réponse')
         # Real client reconnect after reload in independent browser context.
         b.reload();expect(b.locator('#instruction')).to_contain_text('Devine sa réponse');b.locator('#options button').nth(1).click();b.locator('#submit').click();expect(a.locator('#result')).to_contain_text('+10 points');expect(b.locator('#result')).to_contain_text('+10 points');expect(a.locator('#players')).to_contain_text('10 pts');a.locator('#next').click();expect(b.locator('#instruction')).to_contain_text('Réponds en secret')
+        # Play the remaining turns by using the skip option, then verify card/rematch.
+        for i in range(2,9):
+            asker=b if i%2==0 else a
+            expect(asker.locator('#skip')).to_be_visible();asker.locator('#skip').click()
+            expect(a.locator('#next')).to_be_visible();a.locator('#next').click()
+        expect(a.locator('#finished')).to_be_visible();expect(b.locator('#finished')).to_be_visible()
+        expect(a.locator('#complicityScore')).to_have_text('100 %')
+        expect(a.locator('#correctCount')).to_contain_text('1 / 1')
+        expect(b.locator('#skipCount')).to_contain_text('7')
+        expect(a.locator('#ranking')).to_contain_text('Sam')
+        # Download card: browser-native PNG, no player names or invitation token as text.
+        a.wait_for_timeout(500)
+        with a.expect_download() as d:
+            a.locator('#downloadResult').click()
+        assert d.value.suggested_filename.endswith('.png')
+        assert Path(d.value.path()).read_bytes().startswith(b'\x89PNG')
+        a.locator('#rematch').click();expect(a.locator('#rematchStatus')).to_contain_text('1 / 2')
+        b.locator('#rematch').click();expect(a.locator('#roundNo')).to_contain_text('1 / 8')
+        expect(b.locator('#instruction')).to_contain_text('Réponds en secret')
+        expect(a.locator('#players')).not_to_contain_text('10 pts')
         assert not errors,errors
         assert a.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
         assert b.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
