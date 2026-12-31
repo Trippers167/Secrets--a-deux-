@@ -314,3 +314,22 @@ button{cursor:pointer;min-height:44px}
 .settings-btn{border:1px solid rgba(255,92,138,.35);border-radius:999px;background:rgba(255,92,138,.1);color:#ffeef4;font:inherit;font-size:.82rem;min-height:36px;padding:.35rem .65rem;cursor:pointer;white-space:nowrap}.settings-mini{font-size:.72rem;padding:.25rem .45rem}.game-top{flex-wrap:wrap}.settings-dialog{box-sizing:border-box;width:min(440px,calc(100% - 24px));max-height:88dvh;overflow:auto;margin:auto;padding:1.1rem;border:1px solid rgba(255,92,138,.45);border-radius:20px;background:linear-gradient(155deg,#3a1228,#1d091a);color:#ffeef4;box-shadow:0 22px 60px #0008}.settings-dialog::backdrop{background:rgba(10,2,12,.72);backdrop-filter:blur(3px)}.settings-head{display:flex;justify-content:space-between;align-items:center;gap:1rem}.settings-head h2{font-size:1.4rem;margin:0}.settings-dialog .form-note{margin:.5rem 0}.setting-row,.volume-row{display:flex;justify-content:space-between;gap:1rem;align-items:center;padding:.65rem 0;border-bottom:1px solid #ffffff12}.setting-row input{min-width:22px;min-height:22px;accent-color:#ff5c8a}.volume-row{padding:.4rem 0 0;border:0;font-size:.85rem}.volume-row output{font-variant-numeric:tabular-nums;color:#f2c14e}.settings-dialog input[type=range]{width:100%;accent-color:#ff5c8a;margin:.6rem 0}.settings-dialog .btn{margin:.4rem 0}.settings-lang-title{font-weight:700;margin:.7rem 0 .35rem}.settings-dialog .lang-row{flex-wrap:wrap}.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
 
 .settings-homebar{display:flex;justify-content:flex-end;margin-bottom:8px}.settings-dialog .lang-btn{white-space:nowrap}.settings-dialog .lang-row{border-radius:14px}
+
+/* Living circulation behind the entire interface. Non-interactive, low-cost vector strokes. */
+body{isolation:isolate}
+.circulation{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;overflow:hidden;opacity:.88;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.home,#game{position:relative;z-index:1}
+.vessel-wall{stroke:#370b24;stroke-opacity:.9}
+.vessel-lumen{stroke:#8f2246;stroke-opacity:.53}
+.vessel-flow{stroke:#ff5477;stroke-opacity:.76}
+.blood-pulse{stroke-dasharray:9 91;stroke-dashoffset:100;animation:secrets-blood-flow 1.85s linear infinite}
+@keyframes secrets-blood-flow{0%{stroke-dashoffset:100;opacity:.3}15%{opacity:1}70%{opacity:.85}100%{stroke-dashoffset:0;opacity:.3}}
+.pulse-a3{animation-delay:0.15s}.pulse-a4{animation-delay:0.15s}.pulse-a5{animation-delay:0.19s}.pulse-a6{animation-delay:0.19s}.pulse-a7{animation-delay:0.32s}.pulse-a8{animation-delay:0.32s}.pulse-a9{animation-delay:0.52s}.pulse-a10{animation-delay:0.52s}.pulse-a11{animation-delay:0.66s}.pulse-a12{animation-delay:0.66s}.pulse-a13{animation-delay:0.82s}.pulse-a14{animation-delay:0.82s}
+.game-circulation-heart{display:flex;justify-content:center;margin:0 auto 4px;height:44px;pointer-events:none}
+.game-circulation-heart img{width:44px;height:44px;object-fit:contain;animation:secrets-heartbeat 1.85s ease-in-out infinite;filter:drop-shadow(0 1px 8px #ff477e45);transform-origin:center}
+@media(min-width:700px){.circulation{opacity:.94}}
+@media(max-width:699px){.circulation{opacity:.70}.vessel-lumen{stroke-opacity:.42}.vessel-flow{stroke-opacity:.62}}
+@media(prefers-reduced-motion:reduce){.vessel-flow{display:none}.game-circulation-heart img{animation:none!important}}
+.reduce-motion .vessel-flow{display:none}.reduce-motion .game-circulation-heart img{animation:none!important}
+
+body:has(#game:not([hidden])) .circulation{top:-52px;height:calc(100% + 52px)}
