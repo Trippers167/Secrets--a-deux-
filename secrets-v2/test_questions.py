@@ -5,21 +5,21 @@ class QuestionTests(unittest.TestCase):
     def test_catalog_translated_and_unique(self):
         for mode in MODES:
             cards=pool(mode)
-            self.assertGreaterEqual(len(cards),25)
+            self.assertGreaterEqual(len(cards),52)
             self.assertEqual(len(cards),len({c["id"] for c in cards}))
         for c in CATALOG:
             self.assertEqual(set(c["languages"]),{"fr","en","es"})
             self.assertTrue(all(len(x["options"])==4 and x["question"] for x in c["languages"].values()))
 
-    def test_three_games_without_repetition(self):
+    def test_six_games_without_repetition(self):
         history=[]
-        for _ in range(3):
+        for _ in range(6):
             deck=build_deck("couple",[history,history],8,random.Random(42))
             ids=[c["id"] for c in deck]
             self.assertEqual(len(ids),len(set(ids)))
             self.assertFalse(set(ids)&set(history))
             history.extend(ids)
-        self.assertEqual(len(history),24)
+        self.assertEqual(len(history),48)
 
     def test_exhaustion_and_two_players(self):
         cards=pool("friends"); a=[c["id"] for c in cards[:5]]; b=[c["id"] for c in cards[5:10]]
