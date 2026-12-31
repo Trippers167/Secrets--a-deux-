@@ -43,6 +43,21 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
         await b.send_json({'type':'guess','value':0});await self.until(a,'state','reveal');await self.until(b,'state','reveal');await self.until(c,'state','reveal')
         await a.send_json({'type':'next'});n=await self.until(a,'state','answer');self.assertEqual(n['answerer'],sb['player']);self.assertEqual(n['guesser'],sc['player']);self.assertNotEqual(sa['room'],so['room'])
         await other.send_json({'type':'start'});self.assertIn('Attends',(await self.until(other,'error'))['message'])
+    async def test_no_repeat_translated_custom_round(self):
+        from question_bank import pool
+        previously_seen=[c['id'] for c in pool('couple')[:8]]
+        a=await self.socket()
+        await a.send_json({'type':'create','name':'Alex','adult':True,'mode':'couple','lang':'fr','history':previously_seen})
+        sa=await self.until(a,'session');await self.until(a,'state','lobby')
+        b=await self.socket();await b.send_json({'type':'join','room':sa['room'],'adult':True,'name':'Sam','lang':'es','history':previously_seen})
+        await self.until(b,'session');await self.until(b,'state','lobby');await a.send_json({'type':'start'})
+        x=await self.until(a,'state','answer');y=await self.until(b,'state','answer')
+        self.assertEqual(x['question_id'],y['question_id']);self.assertNotIn(x['question_id'],previously_seen)
+        await a.send_json({'type':'change'});new=await self.until(a,'state','answer');await self.until(b,'state','answer')
+        self.assertNotEqual(x['question_id'],new['question_id'])
+        await a.send_json({'type':'answer','value':'Un souvenir unique'});await self.until(a,'state','guess');clear=await self.until(b,'state','guess')
+        self.assertNotIn('result',clear);self.assertNotIn('Un souvenir unique',str(clear))
+        await b.send_json({'type':'guess','value':'un souvenir unique'});reveal=await self.until(a,'state','reveal');self.assertTrue(reveal['result']['correct'])
     async def test_age_origin_and_http(self):
         r=await self.client.get('/'); self.assertEqual(r.status,200); self.assertIn('Secrets',await r.text());self.assertEqual(r.headers['Cache-Control'],'no-store')
         r=await self.client.get('/health'); self.assertTrue((await r.json())['ok'])
