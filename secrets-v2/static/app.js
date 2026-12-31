@@ -82,7 +82,7 @@ function prepareResultCard(s){
  const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1350;const c=canvas.getContext('2d');if(!c)return;
  let g=c.createLinearGradient(0,0,1080,1350);g.addColorStop(0,'#471a31');g.addColorStop(1,'#160613');c.fillStyle=g;c.fillRect(0,0,1080,1350);
  c.strokeStyle='#ff5c8a';c.lineWidth=6;c.strokeRect(48,48,984,1254);
- c.textAlign='center';c.save();c.translate(459,94);c.scale(1.7,1.7);c.lineCap=c.lineJoin='round';c.strokeStyle='#ff699c';c.lineWidth=4.5;c.stroke(new Path2D('M48 24C34 6 10 14 10 35C10 54 29 70 48 83C67 70 86 54 86 35C86 14 62 6 48 24Z'));c.strokeStyle='#ffb0ca';c.lineWidth=3.8;c.stroke(new Path2D('M23 47H34L40 36L47 61L55 34L61 47H73'));c.restore();
+ c.textAlign='center';const emblem=$('brandHeart');if(emblem.complete&&emblem.naturalWidth)c.drawImage(emblem,445,65,190,190);else{c.fillStyle='#ff5c8a';c.font='120px Georgia, serif';c.fillText('♥',540,235);}
  c.fillStyle='#ffeef4';c.font='bold 76px Georgia, serif';c.fillText('Secrets à deux',540,340);
  c.font='bold 46px system-ui, sans-serif';c.fillText(t('complicity'),540,475);
  c.fillStyle='#f2c14e';c.font='bold 210px Georgia, serif';c.fillText(s.percent+'%',540,735);

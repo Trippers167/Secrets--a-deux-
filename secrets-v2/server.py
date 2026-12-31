@@ -223,9 +223,9 @@ async def security(request, handler):
 async def index(request): return web.FileResponse(BASE/'static'/'index.html')
 async def asset(request):
     name=request.match_info['name']
-    if name not in ('app.js','style.css','sound.js','logo.svg'): raise web.HTTPNotFound()
+    if name not in ('app.js','style.css','sound.js','logo.svg','heart.webp','heart-icon.png'): raise web.HTTPNotFound()
     return web.FileResponse(BASE/'static'/name)
-async def health(request): return web.json_response({'ok':True,'version':'2.3.2-logo'})
+async def health(request): return web.json_response({'ok':True,'version':'2.3.3-coeur-anatomique'})
 async def cleanup_rooms(app):
     async def sweep():
         while True:
