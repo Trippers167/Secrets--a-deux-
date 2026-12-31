@@ -119,7 +119,7 @@ async def ws_route(request):
     if request.headers.get('Origin') != allowed: raise web.HTTPForbidden(text='Origine non autorisée')
     app = request.app; rooms = app[ROOMS]
     if len(app[SOCKETS]) >= MAX_SOCKETS: raise web.HTTPServiceUnavailable()
-    ws = web.WebSocketResponse(heartbeat=25, max_msg_size=8192); await ws.prepare(request)
+    ws = web.WebSocketResponse(heartbeat=25, max_msg_size=32768); await ws.prepare(request)
     app[SOCKETS].add(ws); room = player = None; count = 0; window = time.monotonic()
     async def err(message): await send(ws, {'type':'error','message':message})
     try:

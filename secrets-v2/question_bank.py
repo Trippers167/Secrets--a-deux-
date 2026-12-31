@@ -44,8 +44,23 @@ def build_deck(mode, histories, size=8, rng=None):
             recency[qid] = max(recency.get(qid, 0), (rank + 1) / len(history))
     cards = pool(mode)
     rng.shuffle(cards)
-    cards.sort(key=lambda c: (exposures[c["id"]], recency.get(c["id"], 0)))
-    return cards[:max(0, min(size, len(cards)))]
+    # Prefer unseen cards above everything else. Within unseen cards, distribute
+    # themes to avoid eight variations of the same conversational topic.
+    # Once all cards have been seen, prefer the least-exposed, oldest cards.
+    chosen = []
+    topics = Counter()
+    def topic(card):
+        return card.get("category", "intimacy" if card.get("heat", 1) > 1 else "classic")
+    for _ in range(max(0, min(size, len(cards)))):
+        best = min(range(len(cards)), key=lambda i: (
+            exposures[cards[i]["id"]],
+            recency.get(cards[i]["id"], 0),
+            topics[topic(cards[i])],
+        ))
+        card = cards.pop(best)
+        chosen.append(card)
+        topics[topic(card)] += 1
+    return chosen
 
 def replacement(mode, deck, current_index, histories, seen_in_room=(), rng=None):
     """Change question without repeating any allocated or previously viewed card."""
