@@ -1,7 +1,7 @@
 name: Fusion 2.0 - tests
 on:
   push:
-    branches: [v2-fusion-design]
+    branches: [v2-fusion-design, v2-complicite]
   workflow_dispatch:
 permissions:
   contents: read
