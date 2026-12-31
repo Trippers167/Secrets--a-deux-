@@ -21,9 +21,9 @@ try:
         for page in (a,b): page.on('pageerror',lambda e:errors.append(str(e)))
         a.goto(url); expect(a.locator('#connection')).to_contain_text('Connecté au serveur');a.locator('#name').fill('Alex');a.locator('#adult').check();a.locator('#enterBtn').click();expect(a.locator('#invite')).to_be_visible();invite=a.locator('#invite').input_value()
         b.goto(invite);expect(b.locator('#enterBtn')).to_have_text('Rejoindre la partie');b.locator('#name').fill('Sam');b.locator('#adult').check();b.locator('#enterBtn').click();expect(b.locator('#players')).to_contain_text('Alex');expect(a.locator('#players')).to_contain_text('Sam')
-        a.locator('#start').click();expect(a.locator('#instruction')).to_contain_text('Choisis ta réponse');a.locator('#options button').nth(1).click();a.locator('#submit').click();expect(b.locator('#instruction')).to_contain_text('Devine la réponse')
+        a.locator('#start').click();expect(a.locator('#instruction')).to_contain_text('Réponds en secret');a.locator('#options button').nth(1).click();a.locator('#submit').click();expect(b.locator('#instruction')).to_contain_text('Devine sa réponse')
         # Real client reconnect after reload in independent browser context.
-        b.reload();expect(b.locator('#instruction')).to_contain_text('Devine la réponse');b.locator('#options button').nth(1).click();b.locator('#submit').click();expect(a.locator('#result')).to_contain_text('+10 points');expect(b.locator('#result')).to_contain_text('+10 points');expect(a.locator('#players')).to_contain_text('10 pts');a.locator('#next').click();expect(b.locator('#instruction')).to_contain_text('Choisis ta réponse')
+        b.reload();expect(b.locator('#instruction')).to_contain_text('Devine sa réponse');b.locator('#options button').nth(1).click();b.locator('#submit').click();expect(a.locator('#result')).to_contain_text('+10 points');expect(b.locator('#result')).to_contain_text('+10 points');expect(a.locator('#players')).to_contain_text('10 pts');a.locator('#next').click();expect(b.locator('#instruction')).to_contain_text('Réponds en secret')
         assert not errors,errors
         assert a.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
         assert b.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
