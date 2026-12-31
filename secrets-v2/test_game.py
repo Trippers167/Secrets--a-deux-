@@ -42,6 +42,45 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
         await self.until(a,"state","answer")
         await self.until(b,"state","answer")
 
+    async def test_anatomical_network_topology(self):
+        import json
+        from pathlib import Path
+        network=json.loads((Path(__file__).resolve().parent/'static'/'circulation.json').read_text())
+        nodes,edges=network['nodes'],network['edges']
+        self.assertEqual(len(edges),165)
+        self.assertEqual(len({e['id'] for e in edges}),len(edges))
+        by_id={e['id']:e for e in edges}
+        for edge in edges:
+            self.assertIn(edge['from'],nodes);self.assertIn(edge['to'],nodes)
+            self.assertNotEqual(edge['from'],edge['to'])
+            if edge['kind']=='artery': self.assertEqual(edge['oxygen'],'poor' if edge['circuit']=='pulmonary' else 'rich')
+            if edge['kind']=='vein': self.assertEqual(edge['oxygen'],'rich' if edge['circuit']=='pulmonary' else 'poor')
+        def reaches(start,backwards=False):
+            visited={start};queue=[start]
+            while queue:
+                u=queue.pop()
+                for edge in edges:
+                    f,t=(edge['to'],edge['from']) if backwards else (edge['from'],edge['to'])
+                    if f==u and t not in visited: visited.add(t);queue.append(t)
+            return visited
+        self.assertEqual(reaches('ra'),set(nodes))
+        self.assertEqual(reaches('ra',True),set(nodes))
+        for key,start,end in [
+            ('tricuspid','ra','rv'),('pulmonary_valve','rv','pt_base'),
+            ('pulmonary_trunk','pt_base','pt'),('mitral','la','lv'),
+            ('aortic_valve','lv','a_root'),('superior_vena_cava','svc','ra'),
+            ('ivc4','ivc_top','ra'),('coronary_sinus','cs','ra'),
+            ('r_brachiocephalic_trunk','a_arch1','r_bct'),
+            ('l_common_carotid','a_arch2','l_carotid'),
+            ('l_subclavian','a_arch3','l_subclav_a'),
+            ('hepatic_portal_vein','portal','liver_sin')]:
+            self.assertEqual((by_id[key]['from'],by_id[key]['to']),(start,end))
+        pulmonary_veins=[e for e in edges if e['kind']=='vein' and e['circuit']=='pulmonary']
+        self.assertEqual(len(pulmonary_veins),4)
+        self.assertTrue(all(e['to']=='la' for e in pulmonary_veins))
+        self.assertLess(nodes['ra']['x'],nodes['la']['x'])
+        self.assertLess(nodes['r_kidney_a']['x'],nodes['l_kidney_a']['x'])
+
     async def test_couple_round_reconnect_and_completion(self):
         a,sa=await self.create(); room=sa['room']; b,sb=await self.join(room)
         c=await self.socket();await c.send_json({'type':'join','room':room,'name':'Extra','adult':True});self.assertIn('complète',(await self.until(c,'error'))['message'])

@@ -338,3 +338,42 @@ body:has(#game:not([hidden])) .circulation{top:-52px;height:calc(100% + 52px)}
 body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(ellipse at 50% 12%,rgba(143,29,62,.15),transparent 46%),radial-gradient(ellipse at 2% 65%,rgba(130,20,46,.10),transparent 54%),radial-gradient(ellipse at 98% 69%,rgba(130,20,46,.10),transparent 54%);opacity:.55;animation:secrets-living-glow 1.85s ease-in-out infinite}
 @keyframes secrets-living-glow{0%,35%,100%{opacity:.36}8%{opacity:.67}16%{opacity:.44}23%{opacity:.56}}
 @media(prefers-reduced-motion:reduce){body::before{animation:none!important;opacity:.42}}.reduce-motion body::before{animation:none!important;opacity:.42}
+
+/* Anatomical circulation: a real directed graph behind the game, a readable dedicated view. */
+:root{--cardiac-cycle:.88s}
+.brand-mark,.game-circulation-heart img{animation:anatomical-heartbeat var(--cardiac-cycle) ease-in-out infinite}
+@keyframes anatomical-heartbeat{0%,68%,100%{transform:scale(1)}13%{transform:scale(.94)}28%{transform:scale(.975)}48%{transform:scale(1.025)}}
+body::before{animation-duration:var(--cardiac-cycle)}
+.circulation .vessel-line.rich{stroke:#b33856}.circulation .vessel-line.poor{stroke:#66304f}.circulation .vessel-line.exchange{stroke:#8e4667}
+.circulation .blood-pulse.rich{stroke:#f97588}.circulation .blood-pulse.poor{stroke:#ad6b9d}
+.circulation .arterial-flow{animation-duration:var(--cardiac-cycle)}
+.circulation .venous-flow{animation-duration:3.6s;stroke-opacity:.43}
+@media(prefers-reduced-motion:reduce){.brand-mark,.game-circulation-heart img{animation:none!important}}
+.reduce-motion .brand-mark,.reduce-motion .game-circulation-heart img{animation:none!important}
+.anatomy-dialog{width:min(580px,calc(100% - 20px));padding:1rem;max-height:92dvh}
+.anatomy-dialog h2{font-size:clamp(1.2rem,5vw,1.65rem)}
+.anatomy-subtitle{color:#ffbdd2;margin:.4rem 0 .15rem}
+.anatomy-label{display:block;font-weight:700;font-size:.9rem;margin:.6rem 0 .2rem}
+.anatomy-dialog select{width:100%;min-height:42px;max-width:100%;font:inherit;font-size:.9rem;color:var(--ink);background:#321329;border:1px solid var(--line);border-radius:12px;padding:7px 8px}
+.anatomy-legend{display:flex;flex-wrap:wrap;gap:.35rem .8rem;font-size:.72rem;color:var(--muted);margin:.65rem 0}
+.anatomy-legend span::before{content:"";display:inline-block;width:.7em;height:.7em;border-radius:50%;margin-right:.4em}
+.legend-rich::before{background:#ff6e8c}.legend-poor::before{background:#a777bd}.legend-exchange::before{background:#d69ac8}
+.anatomy-map{display:block;width:100%;height:min(54dvh,540px);background:radial-gradient(ellipse,#341326,#190915);border:1px solid var(--line);border-radius:16px;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.anatomy-map.closeup{height:min(41dvh,365px)}
+.anatomy-outline{fill:#51263933;stroke:#b5648d55;stroke-width:1.2}
+.anatomy-outline .anatomy-lung{fill:#7a35463b;stroke:#b969853f}
+.anatomy-outline .anatomy-kidney,.anatomy-outline .anatomy-viscera{fill:#b15a6430;stroke:#d3989842}
+.anatomy-path.rich,.anatomy-selected.rich{stroke:#ff6889}
+.anatomy-path.poor,.anatomy-selected.poor{stroke:#a979bc}
+.anatomy-path.exchange,.anatomy-selected.exchange{stroke:#df94b7}
+.anatomy-path{opacity:.9;cursor:pointer;pointer-events:stroke}
+.anatomy-path.anatomy-muted{opacity:.09;pointer-events:none}
+.anatomy-selected{opacity:1;pointer-events:none;stroke-linejoin:round}
+.anatomy-moving{stroke:#ffe6d5;stroke-dasharray:11 89;animation:secrets-blood-flow 1.8s linear infinite;pointer-events:none}
+.anatomy-chambers circle{stroke:#ffeef4;stroke-width:1.1;fill:#3c2247}.anatomy-chambers circle.rich{fill:#83263e}.anatomy-chambers .chamber-label{fill:#fff0f7;font:bold 8px system-ui,sans-serif}
+.anatomy-orientation{fill:#caa0b5;font:bold 11px system-ui,sans-serif}
+.anatomy-detail{border:1px solid #7b3554;background:#2b1426;padding:.7rem .85rem;border-radius:12px;line-height:1.4;font-size:.9rem;margin:.5rem 0}
+.anatomy-detail strong{color:#ffbdd2}.anatomy-detail p{margin:.35rem 0}.anatomy-detail ul{margin:.35rem 0 0;padding-left:1.2rem;color:#e8c9d8}
+.anatomy-sources{display:flex;flex-direction:column;gap:.3rem;font-size:.78rem;margin:.55rem 0;color:var(--muted)}.anatomy-sources a{color:#ffbdd2}
+@media(prefers-reduced-motion:reduce){.anatomy-moving{animation:none!important;display:none}}
+.reduce-motion .anatomy-moving{display:none!important}
