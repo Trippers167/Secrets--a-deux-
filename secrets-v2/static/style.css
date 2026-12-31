@@ -298,3 +298,13 @@ button{cursor:pointer;min-height:44px}
 .admin-actions a{text-align:center;color:var(--muted);font-weight:800;padding:10px}
 /* Fusion: mêmes couleurs et composants, navigation WebSocket. */
 [hidden]{display:none!important}.status-line{margin:10px 0}.form-note{font-size:13px;color:var(--muted);text-align:center}.consent{display:flex;align-items:center;gap:10px;font-size:14px;margin:12px 0 18px}.consent input{accent-color:var(--accent);width:20px;height:20px}.invite-field{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;width:100%;border:2px solid var(--line);border-radius:14px;background:var(--plum);padding:9px;font-size:13px}.profile-strip{margin-bottom:16px}.score-chip.offline{opacity:.6}.mode-btn{width:100%}.mode-btn .mode-radio{position:absolute;opacity:0;width:1px;height:1px}.mode-btn:focus-within{outline:2px solid var(--gold)}.question-progress-2{font-weight:900;color:var(--muted);text-transform:uppercase;font-size:13px;letter-spacing:.06em}.status-error{color:var(--red);font-weight:800;text-align:center}.daily-card p{margin:8px 0}
+/* Carte finale : mêmes couleurs que l’interface originale. */
+.complicity-card{border:2px solid var(--accent);border-radius:24px;padding:20px 14px 14px;margin:20px auto 10px;background:radial-gradient(100% 120% at 50% 0%,var(--accent-soft),var(--plum));box-shadow:0 12px 32px #0004}
+.score-heart{color:var(--accent);font-size:34px;line-height:1}
+.score-title{font-weight:900;text-transform:uppercase;font-size:13px;letter-spacing:.08em;margin:6px auto;color:var(--muted)}
+.big-score{font-family:"DM Serif Display",Georgia,serif;font-size:clamp(66px,18vw,112px);line-height:1;color:var(--gold);margin:5px auto}
+.score-explanation{font-weight:900;margin:8px 0;color:var(--ink)}
+.ranking{padding:0;list-style:none;display:grid;gap:8px;max-width:420px;margin:10px auto}
+.ranking li{display:grid;grid-template-columns:35px 1fr auto;align-items:center;gap:10px;padding:10px 12px;text-align:left;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.05)}
+.ranking li b{color:var(--gold)}.ranking li span{overflow-wrap:anywhere}
+.result-stage h3{margin:22px 0 8px;font-size:18px}.result-stage .sub{margin:4px 0}.result-stage .form-note{margin:5px 0}
