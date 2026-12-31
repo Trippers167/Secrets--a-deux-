@@ -22,6 +22,8 @@ try:
         a.goto(url); expect(a.locator('#connection')).to_contain_text('Connecté au serveur');expect(a.locator('#brandLogo')).to_be_visible();expect(a.locator('#circulation')).to_be_visible();assert a.locator('#circulation').evaluate("el=>getComputedStyle(el).pointerEvents")=='none';assert float(a.locator('#circulation').evaluate("el=>getComputedStyle(el).opacity"))<=.36;assert a.locator('#circulation').evaluate("el=>getComputedStyle(el).maskImage")!='none';assert a.locator('.blood-pulse').first.evaluate("el=>getComputedStyle(el).animationName")=='secrets-blood-flow';assert a.locator('#brandLogo').evaluate("el=>getComputedStyle(el).animationName")=='anatomical-heartbeat';assert a.request.get(url+'/heart.webp').ok;assert a.request.get(url+'/heart-icon.png').ok;expect(a.locator('#brandHeart')).to_be_visible();assert a.locator('#brandHeart').evaluate('el=>el.complete && el.naturalWidth>0');expect(a.locator('#home [data-lang]')).to_have_count(0);expect(a.locator('#game [data-lang]')).to_have_count(0);a.locator('#name').fill('Alex');a.locator('#adult').check();a.locator('#enterBtn').click();expect(a.locator('#invite')).to_be_visible();invite=a.locator('#invite').input_value()
         b.goto(invite);expect(b.locator('#enterBtn')).to_have_text('Rejoindre la partie');b.locator('#name').fill('Sam');b.locator('#adult').check();b.locator('#enterBtn').click();expect(b.locator('#players')).to_contain_text('Alex');expect(a.locator('#players')).to_contain_text('Sam')
         a.locator('#start').click();expect(a.locator('#instruction')).to_contain_text('Réponds en secret');a.locator('#options button').nth(1).click();a.locator('#submit').click();expect(b.locator('#instruction')).to_contain_text('Devine sa réponse');expect(b.locator('.game-circulation-heart')).to_be_visible()
+        # The anatomy atlas does not interrupt multiplayer.
+        b.locator('#heartGameButton').click();expect(b.locator('#heartAtlas')).to_be_visible();b.locator('#heartAtlasClose').click();expect(b.locator('#instruction')).to_contain_text('Devine sa réponse')
         # Real client reconnect after reload in independent browser context.
         b.reload();expect(b.locator('#instruction')).to_contain_text('Devine sa réponse');b.locator('#options button').nth(1).click();b.locator('#submit').click();expect(a.locator('#result')).to_contain_text('+10 points');expect(b.locator('#result')).to_contain_text('+10 points');expect(a.locator('#players')).to_contain_text('10 pts');a.locator('#next').click();expect(b.locator('#instruction')).to_contain_text('Réponds en secret')
         # Play the remaining turns by using the skip option, then verify card/rematch.
@@ -100,9 +102,28 @@ try:
         expect(host.locator('#anatomyMap .anatomy-selected')).to_be_visible()
         host.locator('#circuitFilter').select_option('coronary')
         expect(host.locator('#anatomyDetail')).to_contain_text('sinus coronaire')
+        host.locator('#heartFromAnatomy').click()
+        expect(host.locator('#heartAtlas')).to_be_visible()
+        expect(host.locator('#heartDiagram [data-part]')).to_have_count(25)
+        host.locator('#heartPartSelect').select_option('mitral')
+        expect(host.locator('#heartPartName')).to_have_text('Valve mitrale')
+        expect(host.locator('#heartPartDescription')).to_contain_text('deux feuillets')
+        host.locator('#heartFocus').click()
+        expect(host.locator('#heartZoomValue')).to_have_text('225 %')
+        host.locator('#heartZoomReset').click()
+        expect(host.locator('#heartZoomValue')).to_have_text('100 %')
+        host.locator('#heartAtlas [data-heart-view=outer]').click()
+        expect(host.locator('#heartDiagram [data-part]')).to_have_count(12)
+        host.locator('#heartAtlas [data-heart-view=inner]').click()
+        host.locator('#heartPartSelect').select_option('mitral')
+        host.locator('#heartShowCircuit').click()
+        expect(host.locator('#anatomyDialog')).to_be_visible()
+        expect(host.locator('#circuitFilter')).to_have_value('heart')
+        expect(host.locator('#anatomyDetail')).to_contain_text('Valve mitrale')
         host.locator('#anatomyClose').click()
         expect(host.locator('#settingsDialog')).to_be_visible()
         host.locator('#closeSettings').click()
+        assert host.request.get(url+'/heart-cutaway.svg').ok
         assert not errors,errors
         assert a.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
         assert b.evaluate('document.documentElement.scrollWidth <= window.innerWidth')

@@ -377,3 +377,26 @@ body::before{animation-duration:var(--cardiac-cycle)}
 .anatomy-sources{display:flex;flex-direction:column;gap:.3rem;font-size:.78rem;margin:.55rem 0;color:var(--muted)}.anatomy-sources a{color:#ffbdd2}
 @media(prefers-reduced-motion:reduce){.anatomy-moving{animation:none!important;display:none}}
 .reduce-motion .anatomy-moving{display:none!important}
+
+.heart-logo-trigger{position:relative;display:block;border:0;background:transparent;padding:0;margin:0 auto;cursor:zoom-in;min-height:0;max-width:144px;line-height:1}
+.heart-zoom-badge{position:absolute;right:0;bottom:0;background:#4d1b39;border:1px solid #b76893;border-radius:50%;width:26px;height:26px;color:#ffccd9;font-size:21px;display:grid;place-items:center;box-shadow:0 2px 6px #14091488}
+.heart-mini-trigger{background:none;border:0;padding:0;cursor:zoom-in;display:grid;place-items:center;pointer-events:auto}
+.game-circulation-heart{pointer-events:auto}
+.heart-atlas-dialog{width:min(600px,calc(100% - 20px));padding:1rem;max-height:92dvh}
+.heart-atlas-dialog h2{font-size:clamp(1.25rem,5vw,1.8rem)}
+.heart-view-tabs{display:flex;gap:.5rem;margin:.6rem 0}
+.heart-view-tabs button{flex:1;background:#35192d;border:1px solid #89506f;border-radius:12px;padding:.45rem;font-size:.9rem;font-weight:700}
+.heart-view-tabs button[aria-pressed=true]{background:#54233d;color:#ffe5ef;border-color:#ff78a7}
+.heart-zoom-controls{display:flex;align-items:center;justify-content:center;gap:.4rem;margin:.3rem 0 .65rem}
+.heart-zoom-controls button{background:#35172c;border:1px solid #804963;border-radius:10px;padding:.3rem .7rem;min-height:40px;font-size:.85rem}
+.heart-zoom-controls button:disabled{opacity:.38;cursor:default}.heart-zoom-controls output{font-variant-numeric:tabular-nums;color:#f5c6dc;min-width:54px;text-align:center;font-size:.85rem}
+.heart-diagram{display:block;width:100%;aspect-ratio:1;max-height:52dvh;touch-action:none;overscroll-behavior:contain;background:radial-gradient(ellipse,#3d1b2e,#170914);border:1px solid #66354f;border-radius:16px;cursor:grab;overflow:hidden}
+.heart-illustration{pointer-events:none;user-select:none}
+.heart-orientation{fill:#e8bdcc;font:bold 10px system-ui,sans-serif;pointer-events:none}
+.heart-marker{cursor:pointer}.heart-hit{fill:transparent;stroke:none;pointer-events:all}
+.heart-marker-dot{fill:#251027;stroke:#ff9ebe;stroke-width:1.7;vector-effect:non-scaling-stroke}
+.heart-marker-number{fill:#ffe6f0;font:bold 12px system-ui,sans-serif;pointer-events:none}
+.heart-marker.selected .heart-marker-dot{fill:#ff5c8a;stroke:#fff2ee;stroke-width:2.4}.heart-marker.selected .heart-marker-number{fill:#210a19}
+.heart-marker:focus .heart-marker-dot{stroke:#f2c14e;stroke-width:3}
+.heart-atlas-dialog select{width:100%;max-width:100%;min-height:44px;background:#321329;border:1px solid var(--line);border-radius:12px;padding:8px;color:var(--ink);font:inherit;font-size:.9rem}
+.heart-part-actions{display:grid;gap:.45rem;margin-top:.5rem}.heart-part-actions .btn{font-size:.9rem;min-height:44px;padding:.55rem}

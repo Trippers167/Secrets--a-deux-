@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" role="img" aria-label="Original illustrative anterior cutaway of the human heart">
+<defs>
+ <linearGradient id="muscle" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#ba4964"/><stop offset=".5" stop-color="#8f2748"/><stop offset="1" stop-color="#551a39"/></linearGradient>
+ <linearGradient id="rightCh" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#8e67b7"/><stop offset="1" stop-color="#482957"/></linearGradient>
+ <linearGradient id="leftCh" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#f5748c"/><stop offset="1" stop-color="#a52c55"/></linearGradient>
+ <linearGradient id="redV" x1="0" x2="1"><stop stop-color="#8b2043"/><stop offset=".45" stop-color="#ec7487"/><stop offset="1" stop-color="#9b2a4d"/></linearGradient>
+ <linearGradient id="blueV" x1="0" x2="1"><stop stop-color="#573966"/><stop offset=".5" stop-color="#a57ac3"/><stop offset="1" stop-color="#624174"/></linearGradient>
+ <filter id="soft"><feGaussianBlur stdDeviation="2"/></filter>
+</defs>
+<!-- Great vessels, projected anteriorly; posterior portions lie behind the myocardium. -->
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M339 234 C340 191 342 139 345 112 C348 82 355 57 382 59 C412 61 428 91 429 129 L429 192" stroke="#572039" stroke-width="42"/>
+ <path d="M339 234 C340 191 342 139 345 112 C348 82 355 57 382 59 C412 61 428 91 429 129 L429 192" stroke="url(#redV)" stroke-width="35"/>
+ <path d="M354 86 L328 36 M376 59 L375 19 M399 72 L427 33" stroke="#672141" stroke-width="25"/>
+ <path d="M354 86 L328 36 M376 59 L375 19 M399 72 L427 33" stroke="url(#redV)" stroke-width="19"/>
+ <path d="M125 35 L128 204 C130 211 141 223 149 229" stroke="#3b224c" stroke-width="39"/>
+ <path d="M125 35 L128 204 C130 211 141 223 149 229" stroke="url(#blueV)" stroke-width="33"/>
+ <path d="M89 454 C91 402 102 338 122 281 C133 252 143 239 150 230" stroke="#40244f" stroke-width="32"/>
+ <path d="M89 454 C91 402 102 338 122 281 C133 252 143 239 150 230" stroke="url(#blueV)" stroke-width="25"/>
+ <path d="M73 177 C135 172 189 168 242 177 S360 197 407 217 M74 211 C142 210 208 196 274 210 S356 224 407 234" stroke="url(#redV)" stroke-width="20"/>
+ <path d="M529 181 C476 184 447 198 414 213 M530 223 C477 222 450 227 415 245" stroke="#67213c" stroke-width="24"/>
+ <path d="M529 181 C476 184 447 198 414 213 M530 223 C477 222 450 227 415 245" stroke="url(#redV)" stroke-width="18"/>
+ <path d="M252 213 C253 172 243 148 245 124 C221 111 151 114 83 126" stroke="#40274f" stroke-width="35"/>
+ <path d="M252 213 C253 172 243 148 245 124 C221 111 151 114 83 126" stroke="url(#blueV)" stroke-width="28"/>
+ <path d="M245 124 C290 93 392 103 482 124" stroke="#3e244c" stroke-width="35"/>
+ <path d="M245 124 C290 93 392 103 482 124" stroke="url(#blueV)" stroke-width="28"/>
+</g>
+<!-- Myocardial wall. Thick LV wall and interventricular septum are intentionally distinct. -->
+<path d="M157 151 C110 148 82 182 83 233 C83 278 105 315 110 354 C121 411 169 488 255 535 C288 553 327 570 347 571 C380 557 442 511 472 452 C507 386 523 306 501 248 C480 195 433 173 394 175 C359 175 334 188 309 211 C267 175 209 152 157 151Z" fill="url(#muscle)" stroke="#e38297" stroke-width="5"/>
+<path d="M153 171 C119 172 108 201 108 229 C109 252 132 270 156 270 C177 270 194 257 210 240 C231 216 215 186 181 176Z" fill="url(#rightCh)" stroke="#ebc8de" stroke-width="3"/>
+<path d="M180 293 C151 304 134 337 145 378 C161 433 211 483 287 526 C305 532 317 542 321 544 C293 492 283 447 279 393 C274 340 266 311 261 277 C257 250 261 234 270 220 L244 212 C229 234 223 266 211 285 C203 296 191 288 180 293Z" fill="url(#rightCh)" stroke="#f2cbdf" stroke-width="3"/>
+<path d="M372 210 C397 184 447 193 469 219 C486 240 461 260 439 267 C421 275 401 265 386 252 C371 244 360 224 372 210Z" fill="url(#leftCh)" stroke="#ffd2cf" stroke-width="3"/>
+<path d="M390 299 C372 289 359 266 347 241 C327 253 321 293 322 336 C324 392 340 454 355 512 C394 492 428 451 445 407 C462 364 456 322 423 301 C412 294 401 304 390 299Z" fill="url(#leftCh)" stroke="#ffd2cf" stroke-width="3"/>
+<path d="M302 251 C290 305 293 368 303 414 C315 480 330 535 346 562 C332 516 323 461 317 408 C310 345 312 287 328 243Z" fill="#b8536d" stroke="#df92a5" stroke-width="2"/>
+<!-- Outflow entrances: semilunar valves at the ventricular-arterial junctions. -->
+<path d="M244 213 Q243 200 243 188" stroke="#70528d" stroke-width="20" fill="none"/>
+<path d="M336 215 Q340 199 341 187" stroke="#c8536d" stroke-width="20" fill="none"/>
+<g fill="#ffe5df" stroke="#b86583" stroke-width="1.8" stroke-linejoin="round">
+ <path d="M231 214 Q244 201 252 215 Q260 201 272 215 L268 224 Q260 218 252 224 Q241 219 237 224Z"/>
+ <path d="M316 213 Q328 200 336 215 Q346 201 355 214 L350 225 Q342 218 336 225 Q327 219 320 225Z"/>
+ <path d="M147 270 Q164 279 174 297 L184 283 L196 297 L206 278 L224 269 Q208 263 187 269 Q167 263 147 270Z"/>
+ <path d="M349 270 Q371 279 388 298 L397 279 L412 298 L439 273 Q405 260 397 270 Q375 261 349 270Z"/>
+</g>
+<!-- Chordae and papillary muscles: AV valves only. -->
+<g fill="none" stroke="#f8d3d2" stroke-width="2" stroke-linecap="round">
+ <path d="M173 294 L201 383 M184 284 L201 383 M196 295 L239 391 M208 278 L239 391"/>
+ <path d="M388 296 L380 388 M397 280 L380 388 M412 296 L414 386 M433 276 L414 386"/>
+</g>
+<g fill="#d98ba0" stroke="#f3b5b9" stroke-width="2">
+ <path d="M188 415 Q195 392 201 380 Q208 402 215 426Z"/><path d="M228 431 Q237 405 239 388 Q247 406 255 442Z"/>
+ <path d="M367 423 Q376 398 380 385 Q390 403 394 437Z"/><path d="M400 439 Q411 402 414 382 Q423 401 429 428Z"/>
+</g>
+<!-- Surface projection of coronary root and early branch. -->
+<path d="M348 183 Q359 183 369 192 Q387 197 394 204" fill="none" stroke="#fbc397" stroke-width="4" stroke-linecap="round"/>
+<!-- Tissue and electrical landmarks. -->
+<path d="M134 161 Q151 181 184 194 Q238 210 283 255 L305 326 Q313 371 319 420" fill="none" stroke="#f0c970" stroke-width="2.1" stroke-dasharray="4 6" opacity=".76"/>
+<circle cx="134" cy="161" r="6" fill="#f4ce75" stroke="#fff1ba" stroke-width="2"/><circle cx="283" cy="255" r="6" fill="#f4ce75" stroke="#fff1ba" stroke-width="2"/>
+<!-- Ventricular wall texture: understated, never over the chamber labels. -->
+<g fill="none" stroke="#f0a0b3" stroke-width="1.4" opacity=".26">
+ <path d="M470 291 Q493 350 457 430"/><path d="M481 299 Q503 364 466 439"/><path d="M464 452 Q431 510 365 550"/><path d="M455 458 Q420 511 360 542"/><path d="M117 333 Q119 425 211 502"/>
+</g>
+</svg>

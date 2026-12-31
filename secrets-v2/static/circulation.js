@@ -98,5 +98,6 @@
   translate();
   fetch('/circulation.json').then(r=>{if(!r.ok)throw Error('circulation');return r.json()}).then(data=>{model=data;background();ready=true;$('circulation').dataset.ready='true';translate();if($('anatomyDialog').open){renderDetails();drawMap()}}).catch(()=>{$('anatomyCount').textContent=w('unavailable')});
  }
- window.GameCirculation={setLanguage};init();
+ function openPath(circuit,edgeId){group=['all','systemic','pulmonary','coronary','heart'].includes(circuit)?circuit:'all';selection=edgeId||'';$('circuitFilter').value=group;if($('settingsDialog').open)$('settingsDialog').close();if(!$('anatomyDialog').open)$('anatomyDialog').showModal();if(model){buildSelect();renderDetails();drawMap()}}
+ window.GameCirculation={setLanguage,openPath};init();
 })();
