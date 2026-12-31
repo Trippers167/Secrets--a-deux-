@@ -225,7 +225,7 @@ async def asset(request):
     name=request.match_info['name']
     if name not in ('app.js','style.css','sound.js'): raise web.HTTPNotFound()
     return web.FileResponse(BASE/'static'/name)
-async def health(request): return web.json_response({'ok':True,'version':'2.3-son-parametres'})
+async def health(request): return web.json_response({'ok':True,'version':'2.3.1-langue-parametres'})
 async def cleanup_rooms(app):
     async def sweep():
         while True:
