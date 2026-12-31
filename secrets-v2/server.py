@@ -10,7 +10,8 @@ MAX_ROOMS = 500
 MAX_SOCKETS = 2000
 ROOMS = web.AppKey("rooms", dict)
 SOCKETS = web.AppKey("sockets", set)
-from question_bank import MODES, pool, build_deck, clean_history, valid_lang, replacement, localize
+PREMIUM_PREVIEW = web.AppKey("premium_preview", bool)
+from question_bank import MODES, PREMIUM_BANKS, pool, build_deck, clean_history, valid_lang, replacement, localize
 
 def token(n=24): return secrets.token_urlsafe(n)
 ROOM_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
@@ -63,17 +64,19 @@ def mark_seen(room, qid):
     for p in room["players"].values():
         p["history"] = clean_history(p["history"]+[qid])
 
-def start_match(room, daily=False):
+def start_match(room, daily=False, premium=False):
     room["game"] += 1
     room["round"] = 0
-    room["daily"] = daily
-    room["questions"] = build_deck(room["mode"], [p["history"] for p in room["players"].values()])
-    if daily:
+    room["daily"] = daily and not premium
+    room["premium"] = premium
+    room["questions"] = build_deck(room["mode"], [p["history"] for p in room["players"].values()], premium=premium, variant=room["premium_variant"])
+    if room["daily"]:
         cards = pool(room["mode"])
         selected = cards[datetime.now(timezone.utc).date().toordinal() % len(cards)]
         room["questions"] = [selected] + [c for c in room["questions"] if c["id"] != selected["id"]][:7]
     room["seen_in_room"] = set()
     room["ready"] = set()
+    room["premium_ready"] = set()
     room["guesses"] = room["correct"] = room["skipped"] = 0
     for p in room["players"].values():
         p["score"] = p["guesses"] = p["correct"] = 0
@@ -93,8 +96,8 @@ def online(player):
 
 def view(room, me):
     data = {'type':'state','room':room['code'],'join_code':room['join_code'],'mode':room['mode'],'host':room['host'], 'you':me,
-        'phase':room['phase'],'game':room['game'],'daily':room.get('daily',False),'round':min(room['round']+1,len(room['questions'])),'total':len(room['questions']),
-        'players':[{'id':i,'name':p['name'],'score':p['score'],'guesses':p['guesses'],'correct':p['correct'],'ready':i in room['ready'],'online':online(p)} for i,p in room['players'].items()]}
+        'phase':room['phase'],'game':room['game'],'daily':room.get('daily',False),'premium':room['premium'],'premium_preview':room['premium_preview'],'premium_variant':room['premium_variant'],'round':min(room['round']+1,len(room['questions'])),'total':len(room['questions']),
+        'players':[{'id':i,'name':p['name'],'score':p['score'],'guesses':p['guesses'],'correct':p['correct'],'ready':i in room['ready'],'premium_ready':i in room['premium_ready'],'online':online(p)} for i,p in room['players'].items()]}
     if room['phase'] in ('answer','guess','reveal'):
         a,g = pair(room); card = room['questions'][room['round']]; content=localize(card,room['players'][me]['lang'])
         data.update(answerer=a,guesser=g,question=content['question'],options=content['options'],question_id=card['id'],heat=card['heat'])
@@ -141,7 +144,7 @@ async def ws_route(request):
                     if not isinstance(mode,str) or mode not in MODES or not name or obj.get('adult') is not True: await err('Choisis un nom, un mode et confirme avoir 18 ans.'); continue
                     if len(rooms)>=MAX_ROOMS: await err('Serveur occupé. Réessaie plus tard.'); continue
                     rid = token(16); pid = token(12)
-                    room = {'code':rid,'join_code':new_join_code(rooms),'mode':mode,'host':pid,'players':{},'phase':'lobby','game':0,'ready':set(),'guesses':0,'correct':0,'skipped':0,'round':0,'questions':[],'seen_in_room':set(),'daily':obj.get('daily') is True, 'secret':None,'result':None,'active':now}
+                    room = {'code':rid,'join_code':new_join_code(rooms),'mode':mode,'host':pid,'players':{},'phase':'lobby','game':0,'ready':set(),'premium_ready':set(),'premium':False,'premium_variant':'mixed','premium_preview':app[PREMIUM_PREVIEW],'guesses':0,'correct':0,'skipped':0,'round':0,'questions':[],'seen_in_room':set(),'daily':obj.get('daily') is True, 'secret':None,'result':None,'active':now}
                     rooms[rid]=room; player=pid
                     room['players'][pid]={'name':name,'token':token(),'score':0,'guesses':0,'correct':0,'ws':ws,'lang':valid_lang(obj.get('lang')),'history':clean_history(obj.get('history'))}
                 else:
@@ -169,6 +172,7 @@ async def ws_route(request):
                 room['players'][player]['lang']=valid_lang(obj.get('lang')); await send(ws,view(room,player)); continue
             elif kind=='leave' and phase=='lobby':
                 del room['players'][player]
+                room['ready'].discard(player); room['premium_ready'].discard(player)
                 if not room['players']: rooms.pop(room['code'],None)
                 else:
                     if room['host']==player: room['host']=next(iter(room['players']))
@@ -177,14 +181,33 @@ async def ws_route(request):
             elif kind=='start' and phase=='lobby' and player==room['host']:
                 if len(room['players'])<2 or any(not p['ws'] or p['ws'].closed for p in room['players'].values()): await err('Attends que tous les joueurs soient connectés.'); continue
                 start_match(room, daily=room.get("daily",False))
+            elif kind=='premium_variant' and phase in ('lobby','finished') and player==room['host'] and room['premium_preview'] and room['mode']=='friends':
+                variant=obj.get('variant')
+                if not isinstance(variant,str) or variant not in PREMIUM_BANKS:
+                    await err('Pack Premium inconnu.'); continue
+                if room['premium_variant']!=variant:
+                    room['premium_variant']=variant; room['premium_ready'].clear()
+            elif kind=='premium_ready' and phase in ('lobby','finished') and obj.get('game')==room['game']:
+                # Billing is deliberately absent in this beta. Only the dedicated
+                # test service can grant a preview, and every player must opt in.
+                if not room['premium_preview']:
+                    await err('Premium non disponible : paiement non activé.'); continue
+                if obj.get('variant')!=room['premium_variant'] or type(obj.get('ready')) is not bool:
+                    await err('Le pack a changé. Confirme à nouveau.'); continue
+                if obj['ready']:
+                    room['premium_ready'].add(player); room['ready'].discard(player)
+                else:
+                    room['premium_ready'].discard(player)
+                if len(room['players'])>=2 and all(online(p) for p in room['players'].values()) and room['premium_ready']==set(room['players']):
+                    start_match(room,premium=True)
             elif kind=='rematch_ready' and phase=='finished' and obj.get('game')==room['game']:
                 if obj.get('ready') is False: room['ready'].discard(player)
-                else: room['ready'].add(player)
+                else: room['ready'].add(player); room['premium_ready'].discard(player)
                 if len(room['players'])>=2 and all(online(p) for p in room['players'].values()) and room['ready']==set(room['players']):
                     start_match(room, daily=False)
             elif kind=='change' and phase=='answer' and player==pair(room)[0]:
                 histories=[p['history'] for p in room['players'].values()]
-                new_card=replacement(room['mode'],room['questions'],room['round'],histories,room['seen_in_room'])
+                new_card=replacement(room['mode'],room['questions'],room['round'],histories,room['seen_in_room'],premium=room['premium'],variant=room['premium_variant'])
                 if not new_card or new_card['id'] in room['seen_in_room']:
                     await err('Tu as vu toutes les autres questions disponibles.'); continue
                 room['questions'][room['round']]=new_card; mark_seen(room,new_card['id'])
@@ -210,7 +233,7 @@ async def ws_route(request):
     finally:
         app[SOCKETS].discard(ws)
         if room and player and room['players'].get(player,{}).get('ws') is ws:
-            room['players'][player]['ws']=None; room['ready'].discard(player); await broadcast(room)
+            room['players'][player]['ws']=None; room['ready'].discard(player); room['premium_ready'].discard(player); await broadcast(room)
     return ws
 
 @web.middleware
@@ -225,7 +248,7 @@ async def asset(request):
     name=request.match_info['name']
     if name not in ('app.js','style.css','sound.js','logo.svg','heart.webp','heart-icon.png','circulation.json','circulation.js','heart-atlas.js','heart-cutaway.svg'): raise web.HTTPNotFound()
     return web.FileResponse(BASE/'static'/name)
-async def health(request): return web.json_response({'ok':True,'version':'2.6-atlas-coeur'})
+async def health(request): return web.json_response({'ok':True,'version':'2.8-premium-beta','premium_preview':request.app[PREMIUM_PREVIEW]})
 async def cleanup_rooms(app):
     async def sweep():
         while True:
@@ -240,8 +263,14 @@ async def cleanup_rooms(app):
 async def shutdown(app):
     for ws in list(app[SOCKETS]): await ws.close(code=1001)
 
-def make_app():
+def make_app(premium_preview=None):
     app=web.Application(middlewares=[security],client_max_size=4096)
+    if premium_preview is None:
+        # The existing dedicated Render testing service may offer free previews.
+        # Any other deployment defaults to locked, never to fake payment success.
+        flag=os.getenv('PREMIUM_PREVIEW')
+        premium_preview=flag=='1' if flag is not None else os.getenv('RENDER_EXTERNAL_URL','').rstrip('/')=='https://secrets-a-deux-v2-test.onrender.com'
+    app[PREMIUM_PREVIEW]=bool(premium_preview)
     app[ROOMS]={}; app[SOCKETS]=set(); app.on_shutdown.append(shutdown); app.cleanup_ctx.append(cleanup_rooms)
     app.router.add_get('/',index); app.router.add_get('/ws',ws_route); app.router.add_get('/health',health); app.router.add_get('/{name}',asset)
     return app

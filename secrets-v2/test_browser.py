@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright, expect
 ROOT=Path(__file__).resolve().parent
 with socket.socket() as s: s.bind(('127.0.0.1',0)); port=s.getsockname()[1]
 url=f'http://127.0.0.1:{port}'
-server=subprocess.Popen([sys.executable,str(ROOT/'server.py')],env={**os.environ,'PORT':str(port)},stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+server=subprocess.Popen([sys.executable,str(ROOT/'server.py')],env={**os.environ,'PORT':str(port),'PREMIUM_PREVIEW':'1'},stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 try:
     for _ in range(50):
         try:
@@ -54,7 +54,7 @@ try:
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.goto(url); expect(page.locator('#connection')).to_contain_text('Connecté au serveur')
             page.locator('#adult').check()
-        host.locator('#name').fill('Camille');host.locator('#enterBtn').click()
+        host.locator('#name').fill('Camille');host.locator('#modes label').nth(1).click();host.locator('#enterBtn').click()
         expect(host.locator('#roomCodeOut')).to_be_visible()
         code=host.locator('#roomCodeOut').input_value()
         guest.locator('#name').fill('Morgan');guest.locator('#joinCode').fill('INVALID')
@@ -62,7 +62,17 @@ try:
         guest.locator('#joinCode').fill(code.lower());guest.locator('#joinBtn').click()
         expect(guest.locator('#players')).to_contain_text('Camille')
         expect(host.locator('#players')).to_contain_text('Morgan')
-        host.locator('#start').click();expect(guest.locator('#instruction')).to_contain_text('choisit sa réponse')
+        expect(host.locator('#premiumReady')).to_be_visible()
+        host.locator('#premiumVariant').select_option('women')
+        expect(guest.locator('#premiumVariant')).to_have_value('women')
+        expect(guest.locator('#premiumVariant')).to_be_disabled()
+        host.locator('#premiumReady').click()
+        expect(guest.locator('#premiumStatus')).to_contain_text('1 / 2')
+        expect(guest.locator('#lobby')).to_be_visible()
+        guest.locator('#premiumReady').click()
+        expect(host.locator('#roomInfo')).to_contain_text('Premium')
+        expect(guest.locator('#instruction')).to_contain_text('choisit sa réponse')
+        expect(guest.locator('#premiumPanel')).not_to_be_visible()
         # Settings inside the game: audio unlock, separate controls and saved preferences.
         host.bring_to_front()
         host.locator('#settingsGame').click()

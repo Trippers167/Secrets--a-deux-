@@ -70,6 +70,22 @@ class QuestionTests(unittest.TestCase):
             self.assertNotIn(new["id"],set(c["id"] for c in deck))
             deck[0]=new;viewed.add(new["id"])
 
+    def test_premium_separated_and_no_repeat(self):
+        for mode,variants in (("couple",["mixed"]),("friends",["mixed","men","women"])):
+            free={c["id"] for c in pool(mode)}
+            for variant in variants:
+                paid={c["id"] for c in pool(mode,premium=True,variant=variant)}
+                self.assertEqual(len(paid),27)
+                self.assertFalse(free&paid)
+                history=[]
+                for seed in range(3):
+                    deck=build_deck(mode,[history],8,random.Random(seed),premium=True,variant=variant)
+                    ids=[c["id"] for c in deck]
+                    self.assertEqual(len(ids),8)
+                    self.assertFalse(set(ids)&set(history))
+                    self.assertTrue(set(ids)<=paid)
+                    history.extend(ids)
+
     def test_history_untrusted_input(self):
         known=pool("couple")[0]["id"]
         self.assertEqual(clean_history([{},42,"nonexistent",known,known]),[known])

@@ -400,3 +400,7 @@ body::before{animation-duration:var(--cardiac-cycle)}
 .heart-marker:focus .heart-marker-dot{stroke:#f2c14e;stroke-width:3}
 .heart-atlas-dialog select{width:100%;max-width:100%;min-height:44px;background:#321329;border:1px solid var(--line);border-radius:12px;padding:8px;color:var(--ink);font:inherit;font-size:.9rem}
 .heart-part-actions{display:grid;gap:.45rem;margin-top:.5rem}.heart-part-actions .btn{font-size:.9rem;min-height:44px;padding:.55rem}
+
+/* Premium pack: existing burgundy/gold identity, no layout changes elsewhere. */
+.premium-card{position:relative;margin:14px auto;padding:16px;border:1px solid rgba(242,193,78,.7);border-radius:20px;background:linear-gradient(145deg,rgba(61,44,16,.86),rgba(42,14,34,.96));color:#fff3dc;text-align:center;max-width:100%;box-sizing:border-box}
+.premium-home{margin-top:18px}.premium-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--gold);font-size:18px;font-weight:900}.premium-pill{border:1px solid var(--gold);color:var(--gold);padding:3px 8px;border-radius:999px;font-size:11px;white-space:nowrap}.premium-card p{margin:9px 0;line-height:1.45}.premium-card strong{color:var(--gold);font-size:15px}.premium-card .form-note{color:#e6d2b0}.premium-card select{width:100%;font:inherit;background:#291522;color:#fff3dc;border:1px solid #9b7640;border-radius:12px;padding:11px;box-sizing:border-box}.premium-card .field{margin:13px 0}.premium-card .btn{margin:8px 0 0}.premium-card #premiumStatus{min-height:1.3em}

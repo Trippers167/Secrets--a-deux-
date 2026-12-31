@@ -4,7 +4,7 @@ from server import make_app
 
 class GameTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.server=TestServer(make_app()); self.client=TestClient(self.server); await self.client.start_server()
+        self.server=TestServer(make_app(premium_preview=True)); self.client=TestClient(self.server); await self.client.start_server()
         self.origin=str(self.server.make_url('/')).rstrip('/'); self.connections=[]
     async def asyncTearDown(self):
         for s in self.connections: await s.close()
@@ -169,6 +169,61 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
         results=[await self.until(ws,'state','reveal') for ws in clients]
         self.assertTrue(all(st['result']['correct'] for st in results))
         self.assertTrue(all(st['players'][1]['score']==10 for st in results))
+    async def test_premium_unanimous_consent_and_group_variant(self):
+        from question_bank import pool
+        a,sa=await self.create('friends'); b,sb=await self.join(sa['room'])
+        # Drain the host's join broadcast before testing new state.
+        await self.until(a,'state','lobby')
+        await b.send_json({'type':'premium_variant','variant':'women'})
+        await self.until(b,'error')
+        await a.send_json({'type':'premium_ready','game':0,'variant':'mixed','ready':True})
+        one=await self.until(a,'state','lobby'); await self.until(b,'state','lobby')
+        self.assertTrue(one['players'][0]['premium_ready'])
+        self.assertNotIn('question',one)
+        await a.send_json({'type':'premium_variant','variant':'women'})
+        chosen=await self.until(a,'state','lobby');await self.until(b,'state','lobby')
+        self.assertEqual(chosen['premium_variant'],'women')
+        self.assertFalse(any(p['premium_ready'] for p in chosen['players']))
+        await b.send_json({'type':'premium_ready','game':0,'variant':'mixed','ready':True})
+        await self.until(b,'error')
+        for w in (a,b):
+            await w.send_json({'type':'premium_ready','game':0,'variant':'women','ready':True})
+            phase='lobby' if w is a else 'answer'
+            x=await self.until(a,'state',phase);y=await self.until(b,'state',phase)
+        ids={c['id'] for c in pool('friends',premium=True,variant='women')}
+        self.assertTrue(x['premium']);self.assertTrue(y['premium'])
+        self.assertEqual(x['question_id'],y['question_id'])
+        self.assertIn(x['question_id'],ids)
+        await a.send_json({'type':'change'})
+        x=await self.until(a,'state','answer');await self.until(b,'state','answer')
+        self.assertIn(x['question_id'],ids)
+        for round_no in range(8):
+            asker=a if x['answerer']==sa['player'] else b
+            await asker.send_json({'type':'skip'})
+            await self.until(a,'state','reveal');await self.until(b,'state','reveal')
+            await a.send_json({'type':'next'})
+            phase='finished' if round_no==7 else 'answer'
+            x=await self.until(a,'state',phase);await self.until(b,'state',phase)
+        self.assertTrue(x['premium'])
+        await a.send_json({'type':'rematch_ready','game':1,'ready':True})
+        await self.until(a,'state','finished');await self.until(b,'state','finished')
+        await b.send_json({'type':'rematch_ready','game':1,'ready':True})
+        x=await self.until(a,'state','answer');await self.until(b,'state','answer')
+        self.assertFalse(x['premium'])
+        self.assertIn(x['question_id'],{c['id'] for c in pool('friends')})
+
+    async def test_premium_cannot_be_enabled_when_locked(self):
+        async with TestClient(TestServer(make_app(premium_preview=False))) as locked:
+            origin=str(locked.server.make_url('/')).rstrip('/')
+            async with locked.ws_connect('/ws',headers={'Origin':origin}) as sock:
+                await sock.send_json({'type':'create','name':'Alex','mode':'couple','adult':True,'premium':True})
+                await self.until(sock,'session')
+                lobby=await self.until(sock,'state','lobby')
+                self.assertFalse(lobby['premium_preview'])
+                self.assertFalse(lobby['premium'])
+                await sock.send_json({'type':'premium_ready','game':0,'variant':'mixed','ready':True})
+                result=await self.until(sock,'error')
+                self.assertIn('paiement non activé',result['message'])
     async def test_zero_guesses_has_no_percentage(self):
         from server import report_result
         self.assertEqual(report_result({'guesses':0,'correct':0,'skipped':8})['percent'],None)
