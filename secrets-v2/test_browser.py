@@ -1,0 +1,33 @@
+"""Optional UI test: python -m pip install playwright; playwright install chromium."""
+import os, socket, subprocess, sys, time, urllib.request
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+ROOT=Path(__file__).resolve().parent
+with socket.socket() as s: s.bind(('127.0.0.1',0)); port=s.getsockname()[1]
+url=f'http://127.0.0.1:{port}'
+server=subprocess.Popen([sys.executable,str(ROOT/'server.py')],env={**os.environ,'PORT':str(port)},stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+try:
+    for _ in range(50):
+        try:
+            with urllib.request.urlopen(url+'/health',timeout=1): pass
+            break
+        except OSError: time.sleep(.1)
+    with sync_playwright() as p:
+        executable=os.environ.get('CHROMIUM_PATH')
+        browser=p.chromium.launch(headless=True,**({'executable_path':executable} if executable else {}))
+        c1=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True);c2=browser.new_context(viewport={'width':360,'height':800},is_mobile=True,has_touch=True)
+        a=c1.new_page(); b=c2.new_page(); errors=[]
+        for page in (a,b): page.on('pageerror',lambda e:errors.append(str(e)))
+        a.goto(url); expect(a.locator('#connection')).to_contain_text('Connecté au serveur');a.locator('#name').fill('Alex');a.locator('#adult').check();a.locator('#enterBtn').click();expect(a.locator('#invite')).to_be_visible();invite=a.locator('#invite').input_value()
+        b.goto(invite);expect(b.locator('#enterBtn')).to_have_text('Rejoindre la partie');b.locator('#name').fill('Sam');b.locator('#adult').check();b.locator('#enterBtn').click();expect(b.locator('#players')).to_contain_text('Alex');expect(a.locator('#players')).to_contain_text('Sam')
+        a.locator('#start').click();expect(a.locator('#instruction')).to_contain_text('Choisis ta réponse');a.locator('#options button').nth(1).click();a.locator('#submit').click();expect(b.locator('#instruction')).to_contain_text('Devine la réponse')
+        # Real client reconnect after reload in independent browser context.
+        b.reload();expect(b.locator('#instruction')).to_contain_text('Devine la réponse');b.locator('#options button').nth(1).click();b.locator('#submit').click();expect(a.locator('#result')).to_contain_text('+10 points');expect(b.locator('#result')).to_contain_text('+10 points');expect(a.locator('#players')).to_contain_text('10 pts');a.locator('#next').click();expect(b.locator('#instruction')).to_contain_text('Choisis ta réponse')
+        assert not errors,errors
+        assert a.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        assert b.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        print('OK: two separate mobile-sized browser contexts, invitation, private answer, guess, reconnect, score and rotation')
+        browser.close()
+finally:
+    server.terminate();server.wait(timeout=10)
