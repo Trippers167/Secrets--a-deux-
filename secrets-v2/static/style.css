@@ -404,3 +404,14 @@ body::before{animation-duration:var(--cardiac-cycle)}
 /* Premium pack: existing burgundy/gold identity, no layout changes elsewhere. */
 .premium-card{position:relative;margin:14px auto;padding:16px;border:1px solid rgba(242,193,78,.7);border-radius:20px;background:linear-gradient(145deg,rgba(61,44,16,.86),rgba(42,14,34,.96));color:#fff3dc;text-align:center;max-width:100%;box-sizing:border-box}
 .premium-home{margin-top:18px}.premium-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--gold);font-size:18px;font-weight:900}.premium-pill{border:1px solid var(--gold);color:var(--gold);padding:3px 8px;border-radius:999px;font-size:11px;white-space:nowrap}.premium-card p{margin:9px 0;line-height:1.45}.premium-card strong{color:var(--gold);font-size:15px}.premium-card .form-note{color:#e6d2b0}.premium-card select{width:100%;font:inherit;background:#291522;color:#fff3dc;border:1px solid #9b7640;border-radius:12px;padding:11px;box-sizing:border-box}.premium-card .field{margin:13px 0}.premium-card .btn{margin:8px 0 0}.premium-card #premiumStatus{min-height:1.3em}
+
+/* Test coin wallet. No new external assets or payment scripts. */
+.wallet-dialog{width:min(94vw,520px);max-height:88dvh;overflow:auto;box-sizing:border-box}
+.wallet-dialog h3{margin:17px 0 8px;color:var(--gold);font-size:17px}
+.wallet-warning{padding:11px;border:1px solid var(--gold);border-radius:12px;background:var(--gold-soft);font-size:13px;line-height:1.45}
+.wallet-balance{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;border:1px solid rgba(242,193,78,.5);border-radius:15px;margin:12px 0;background:#2a1a24}
+.wallet-balance strong{font-size:28px;color:var(--gold);white-space:nowrap}
+.wallet-grid{display:grid;grid-template-columns:1fr;gap:7px}.wallet-grid .btn{font-size:15px;margin:0;white-space:normal;text-align:left}
+.wallet-confirm{margin:12px 0;padding:12px;border:1px solid var(--gold);border-radius:14px;background:var(--gold-soft)}
+.wallet-confirm p{margin:0 0 8px;line-height:1.4}.wallet-confirm .btn{margin:6px 0 0}
+.wallet-history{list-style:none;padding:0;margin:5px 0}.wallet-history li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:9px 3px;font-size:13px;overflow-wrap:anywhere}.wallet-history strong{color:var(--gold);white-space:nowrap}

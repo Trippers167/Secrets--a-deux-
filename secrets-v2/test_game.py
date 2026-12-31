@@ -174,6 +174,17 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
         a,sa=await self.create('friends'); b,sb=await self.join(sa['room'])
         # Drain the host's join broadcast before testing new state.
         await self.until(a,'state','lobby')
+        await a.send_json({'type':'premium_ready','game':0,'variant':'mixed','ready':True,'balance':999})
+        await self.until(a,'error')
+        from server import WALLET
+        store=self.server.app[WALLET]; token,owner=store.create()
+        store.credit_test(owner,"70","test-credit-key-1")
+        store.redeem(owner,"all","test-all-packs-key-1",70)
+        await a.send_json({'type':'wallet_attach','wallet_token':token})
+        unlocked=await self.until(a,'state','lobby');await self.until(b,'state','lobby')
+        self.assertTrue(unlocked['premium_unlocked'])
+        self.assertNotIn('wallet_id',str(unlocked))
+        self.assertNotIn(token,str(unlocked))
         await b.send_json({'type':'premium_variant','variant':'women'})
         await self.until(b,'error')
         await a.send_json({'type':'premium_ready','game':0,'variant':'mixed','ready':True})
@@ -211,6 +222,29 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
         x=await self.until(a,'state','answer');await self.until(b,'state','answer')
         self.assertFalse(x['premium'])
         self.assertIn(x['question_id'],{c['id'] for c in pool('friends')})
+
+    async def test_wallet_api_origin_auth_and_idempotency(self):
+        headers={'Origin':self.origin}
+        denied=await self.client.post('/api/wallet/create',json={},headers={'Origin':'https://wrong.example'})
+        self.assertEqual(denied.status,403)
+        response=await self.client.post('/api/wallet/create',json={},headers=headers)
+        self.assertEqual(response.status,201)
+        wallet=await response.json()
+        token=wallet['wallet_token']
+        headers['Authorization']='Bearer '+token
+        self.assertEqual((await self.client.get('/api/wallet/status')).status,401)
+        body={'bundle':'50','amount':999999,'request_id':'top-up-test-000001'}
+        for _ in range(2):
+            response=await self.client.post('/api/wallet/test-credit',json=body,headers=headers)
+            self.assertEqual(response.status,200)
+            status=await response.json()
+            self.assertEqual(status['balance'],50)
+        purchase={'product':'couple','expected_price':20,'request_id':'redeem-test-000001'}
+        for _ in range(2):
+            response=await self.client.post('/api/wallet/redeem',json=purchase,headers=headers)
+            self.assertEqual(response.status,200)
+            self.assertEqual((await response.json())['balance'],30)
+        self.assertNotIn('wallet_token',await (await self.client.get('/api/wallet/status',headers=headers)).json())
 
     async def test_premium_cannot_be_enabled_when_locked(self):
         async with TestClient(TestServer(make_app(premium_preview=False))) as locked:
