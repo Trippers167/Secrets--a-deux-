@@ -6,16 +6,24 @@ import asyncio
 from aiohttp import web
 from wallet import WalletError
 from production_ledger import LiveLedger
-from production_payments import LiveIdentity,LiveStripe,validate_release
+from production_payments import LiveIdentity,LiveStripe,validate_release,validate_staging
 
 class ProductionGateway:
-    def __init__(self,ledger,identity,checkout,origin,new_sales):
+    def __init__(self,ledger,identity,checkout,origin,new_sales,*,mode='production'):
+        if mode not in ('production','staging'):raise ValueError('Unknown release mode')
+        self.mode=mode
         self.ledger=ledger;self.identity=identity;self.checkout=checkout
         self.origin=origin.rstrip("/");self.new_sales=new_sales
         self.postgres=True
 
     @classmethod
     def from_environment(cls,env):
+        if env.get("APP_ENV")=="staging":
+            new_sales=validate_staging(env)
+            identity=LiveIdentity(env["STAGING_AUTH_BASE_URL"],env["STAGING_AUTH_JWKS_URL"],env["STAGING_AUTH_AUDIENCE"])
+            checkout=(LiveStripe(env["STRIPE_STAGING_SECRET_KEY"],env["STRIPE_STAGING_WEBHOOK_SECRET"],env["PUBLIC_ORIGIN"],environment="staging") if env.get("STRIPE_STAGING_SECRET_KEY") else None)
+            ledger=LiveLedger(env["STAGING_DATABASE_URL"],environment="staging")
+            return cls(ledger,identity,checkout,env["PUBLIC_ORIGIN"],new_sales,mode="staging")
         new_sales=validate_release(env)
         identity=LiveIdentity(env["LIVE_AUTH_BASE_URL"],env["LIVE_AUTH_JWKS_URL"],env.get("LIVE_AUTH_AUDIENCE"))
         checkout=LiveStripe(env["STRIPE_LIVE_SECRET_KEY"],env["STRIPE_LIVE_WEBHOOK_SECRET"],env["PUBLIC_ORIGIN"])
@@ -34,7 +42,7 @@ class ProductionGateway:
 
     def state(self,owner):
         data=self.ledger.status(owner)
-        return {**data,"mode":"production","new_sales":self.new_sales and not data["frozen"] and data["consented"]}
+        return {**data,"mode":self.mode,"new_sales":self.new_sales and self.checkout is not None and not data["frozen"] and data["consented"]}
 
     async def api(self,request):
         try:
@@ -55,7 +63,7 @@ class ProductionGateway:
                 await asyncio.to_thread(self.ledger.accept_terms,owner,adult=body.get("adult_confirmed"),version=body.get("terms_version"))
                 return reply(await asyncio.to_thread(self.state,owner))
             if action=="checkout":
-                if not self.new_sales:return reply({"error":"sales_paused"},403)
+                if not self.new_sales or self.checkout is None:return reply({"error":"sales_paused"},403)
                 return reply(await asyncio.to_thread(self.checkout.start,self.ledger,owner,body.get("bundle"),body.get("request_id")))
             if action=="redeem":
                 await asyncio.to_thread(self.ledger.redeem,owner,body.get("product"),body.get("request_id"),body.get("expected_price"))
@@ -84,7 +92,8 @@ class ProductionGateway:
         app.on_startup.append(on_startup)
         app.router.add_get("/api/live-wallet/{action}",self.api)
         app.router.add_post("/api/live-wallet/{action}",self.api)
-        app.router.add_post("/api/stripe/live-webhook",self.webhook)
+        if self.checkout is not None:
+            app.router.add_post("/api/stripe/live-webhook" if self.mode=="production" else "/api/stripe/staging-webhook",self.webhook)
 
 def reply(data,status=200):
     return web.json_response(data,status=status,headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"})

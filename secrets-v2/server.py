@@ -314,7 +314,8 @@ async def security(request, handler):
     if not isinstance(response,web.WebSocketResponse):
         auth_origin=""
         if LIVE_GATEWAY in request.app:
-            a=urlparse(os.environ["LIVE_AUTH_BASE_URL"]);auth_origin=a.scheme+"://"+a.netloc
+            prefix="STAGING_" if request.app[LIVE_GATEWAY].mode=="staging" else "LIVE_"
+            a=urlparse(os.environ[prefix+"AUTH_BASE_URL"]);auth_origin=a.scheme+"://"+a.netloc
         connect="connect-src 'self' ws: wss:"+((" "+auth_origin) if auth_origin else "")
         frame=("; frame-src "+auth_origin) if auth_origin else ""
         response.headers.update({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "+connect+frame+"; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"})
@@ -324,13 +325,23 @@ async def index(request):
     if LIVE_GATEWAY not in request.app:return web.FileResponse(BASE/'static'/'index.html')
     page=(BASE/'static'/'index.html').read_text()
     wallet=(BASE/'wallet_live.html').read_text()
-    for marker,key in (("__TERMS__","LIVE_TERMS_URL"),("__PRIVACY__","LIVE_PRIVACY_URL"),("__SUPPORT__","LIVE_SUPPORT_EMAIL")):
-        wallet=wallet.replace(marker,html.escape(os.environ[key],quote=True))
+    staging=request.app[LIVE_GATEWAY].mode=="staging"
+    prefix="STAGING_" if staging else "LIVE_"
+    for marker,key in (("__TERMS__","TERMS_URL"),("__PRIVACY__","PRIVACY_URL"),("__SUPPORT__","SUPPORT_EMAIL")):
+        wallet=wallet.replace(marker,html.escape(os.environ[prefix+key],quote=True))
+    if staging:
+        wallet=wallet.replace('<p id="walletMessage"', '<p class="wallet-warning" data-live="stageNotice">MODE TEST – aucun argent réel. N’utilise pas une vraie carte.</p><p id="walletMessage"')
     start=page.index('<dialog id="walletDialog"');end=page.index('<dialog id="settingsDialog"')
     page=page[:start]+wallet+page[end:]
-    meta='<meta name="sad-auth-url" content="'+html.escape(os.environ["LIVE_AUTH_BASE_URL"],quote=True)+'">'
-    page=page.replace('<html lang="fr">','<html lang="fr" data-wallet-mode="production">').replace('</head>',meta+'</head>').replace('src="/wallet.js"','src="/wallet-live.js"')
+    meta='<meta name="sad-auth-url" content="'+html.escape(os.environ[prefix+"AUTH_BASE_URL"],quote=True)+'">'
+    page=page.replace('<html lang="fr">','<html lang="fr" data-wallet-mode="production" data-release-mode="'+("staging" if staging else "production")+'">').replace('</head>',meta+'</head>').replace('src="/wallet.js"','src="/wallet-live.js"')
     return web.Response(text=page,content_type='text/html')
+async def staging_notice(request):
+    if request.app.get(LIVE_GATEWAY) is None or request.app[LIVE_GATEWAY].mode!="staging":raise web.HTTPNotFound()
+    privacy=request.path=="/stage-privacy"
+    title="Confidentialité — environnement de test" if privacy else "Conditions — environnement de test"
+    body=("Ton courriel et tes actions de test servent uniquement à vérifier la connexion et le portefeuille de validation. Le test est isolé du jeu réel. N’utilise pas de véritables renseignements de carte ou de données sensibles dans le jeu." if privacy else "Réservé aux essais autorisés. Les coins et les paiements sont fictifs, sans valeur et ne peuvent être utilisés dans la version réelle. N’utilise jamais de vraie carte bancaire.")
+    return web.Response(text='<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><main><h1>'+title+'</h1><p>'+body+'</p><p><a href="/">Retour au jeu de test</a></p></main></html>',content_type="text/html")
 async def asset(request):
     name=request.match_info['name']
     if name=='wallet-live.js' and LIVE_GATEWAY in request.app:return web.FileResponse(BASE/'static'/'wallet-live.js')
@@ -339,7 +350,7 @@ async def asset(request):
     return web.FileResponse(BASE/'static'/name)
 async def health(request):
     gate=request.app.get(LIVE_GATEWAY)
-    return web.json_response({'ok':True,'version':'2.11-release-security','premium_preview':request.app[PREMIUM_PREVIEW],'wallet_demo':WALLET in request.app and gate is None,'wallet_storage':'postgres' if request.app.get(WALLET) and request.app[WALLET].postgres else 'temporary','stripe_test':STRIPE_TEST in request.app,'payments_live':bool(gate and gate.new_sales)})
+    return web.json_response({'ok':True,'version':'2.11-release-security','premium_preview':request.app[PREMIUM_PREVIEW],'wallet_demo':WALLET in request.app and gate is None,'wallet_storage':'postgres' if request.app.get(WALLET) and request.app[WALLET].postgres else 'temporary','stripe_test':STRIPE_TEST in request.app or bool(gate and gate.mode=="staging" and gate.checkout),'payments_live':bool(gate and gate.mode=="production" and gate.new_sales),'release_mode':gate.mode if gate else "demo"})
 
 def wallet_status_response(app,data):
     return {**data,"stripe_test":STRIPE_TEST in app,"wallet_storage":"postgres" if app[WALLET].postgres else "temporary"}
@@ -444,7 +455,9 @@ def make_app(premium_preview=None, wallet_path=None):
         # Any other deployment defaults to locked, never to fake payment success.
         flag=os.getenv('PREMIUM_PREVIEW')
         premium_preview=flag=='1' if flag is not None else os.getenv('RENDER_EXTERNAL_URL','').rstrip('/')=='https://secrets-a-deux-v2-test.onrender.com'
-    production=os.getenv("APP_ENV")=="production"
+    production=os.getenv("APP_ENV") in ("production","staging")
+    if not production and any(v for k,v in os.environ.items() if k.startswith(("LIVE_","STAGING_","STRIPE_LIVE_","STRIPE_STAGING_"))):
+        raise ValueError("Isolated release settings cannot be used in demo mode")
     if production:
         if premium_preview or wallet_path is not None:raise ValueError("Demo configuration forbidden on release service")
         if not (BASE/'static'/'wallet-live.js').is_file():raise ValueError("Build the production wallet UI first")
@@ -453,6 +466,9 @@ def make_app(premium_preview=None, wallet_path=None):
         app.cleanup_ctx.append(wallet_cleanup)
         app[PREMIUM_PREVIEW]=True
         gateway.mount(app)
+        if gateway.mode=="staging":
+            app.router.add_get("/stage-terms",staging_notice)
+            app.router.add_get("/stage-privacy",staging_notice)
     else:app[PREMIUM_PREVIEW]=bool(premium_preview)
     if premium_preview and not production:
         # These are test coins only. The free Render filesystem can be erased.

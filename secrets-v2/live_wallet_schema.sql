@@ -1,7 +1,7 @@
 CREATE SCHEMA IF NOT EXISTS live_wallet;
 CREATE TABLE IF NOT EXISTS live_wallet.release_marker (
   id boolean PRIMARY KEY DEFAULT true CHECK(id),
-  environment text NOT NULL CHECK(environment IN ('production','local-ci'))
+  environment text NOT NULL CHECK(environment IN ('production','staging','local-ci'))
 );
 CREATE TABLE IF NOT EXISTS live_wallet.accounts (
   user_id uuid PRIMARY KEY,

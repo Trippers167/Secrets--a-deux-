@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 import jwt
 from wallet import WalletError
 from production_ledger import LiveLedger, TERMS_VERSION
-from production_payments import LiveStripe, LiveIdentity, validate_release
+from production_payments import LiveStripe, LiveIdentity, validate_release, validate_staging
 from production_api import ProductionGateway
 
 URL=os.getenv("TEST_WALLET_DATABASE_URL")
@@ -184,6 +184,22 @@ class AuthAndRelease(unittest.TestCase):
         with self.assertRaises(ValueError):LiveStripe("sk_test_bad","whsec_fixture","https://release.example.test")
         with self.assertRaises(ValueError):LiveStripe("rk_live_fixture","whsec_fixture","https://secrets-a-deux-v2-test.onrender.com")
 
+    def test_staging_environment_has_no_live_credentials(self):
+        origin="https://sad-staging.example.test"
+        auth="https://auth-staging.example.test"
+        env={"APP_ENV":"staging","PUBLIC_ORIGIN":origin,"STAGING_DATABASE_URL":"postgresql://stage@example.test/db",
+             "STAGING_AUTH_BASE_URL":auth+"/db/auth","STAGING_AUTH_JWKS_URL":auth+"/db/auth/.well-known/jwks.json","STAGING_AUTH_AUDIENCE":auth,
+             "STAGING_TERMS_URL":origin+"/stage-terms","STAGING_PRIVACY_URL":origin+"/stage-privacy","STAGING_SUPPORT_EMAIL":"staging@example.test"}
+        self.assertFalse(validate_staging(env))
+        with self.assertRaises(ValueError):validate_release(env)
+        for extra in ({"LIVE_DATABASE_URL":"wrong"},{"STRIPE_LIVE_SECRET_KEY":"wrong"},{"STRIPE_TEST_SECRET_KEY":"wrong"},
+                      {"STAGING_NEW_SALES":"1"},{"PUBLIC_ORIGIN":"https://real.example.test"},
+                      {"STAGING_AUTH_AUDIENCE":"another"},{"STRIPE_STAGING_SECRET_KEY":"rk_live_fixture","STRIPE_STAGING_WEBHOOK_SECRET":"whsec_fixture"}):
+            with self.assertRaises(ValueError):validate_staging({**env,**extra})
+        self.assertTrue(validate_staging({**env,"STAGING_NEW_SALES":"1","STRIPE_STAGING_SECRET_KEY":"rk_test_fixture","STRIPE_STAGING_WEBHOOK_SECRET":"whsec_fixture"}))
+        with self.assertRaises(ValueError):LiveStripe("rk_live_fixture","whsec_fixture",origin,environment="staging")
+        with self.assertRaises(ValueError):LiveStripe("rk_test_fixture","whsec_fixture",origin)
+
     def test_verified_issuer_signature_expiry(self):
         private=Ed25519PrivateKey.generate()
         public=private.public_key()
@@ -258,3 +274,56 @@ class LiveReleaseServerTest(AioHTTPTestCase):
         r=await self.client.get("/health");data=await r.json();self.assertFalse(data["payments_live"]);self.assertFalse(data["wallet_demo"])
         r=await self.client.get("/api/wallet/status");self.assertEqual(r.status,404)
         r=await self.client.post("/api/stripe/test-webhook",json={});self.assertEqual(r.status,404)
+
+
+@unittest.skipUnless(safe_ci(),"isolated Postgres CI required")
+class StagingSecurity(Fixtures,unittest.TestCase):
+    def setUp(self):
+        self.ledger=LiveLedger(URL,local_ci=True,environment="staging")
+        self.user=self.ledger.ensure_account(str(uuid.uuid4()))
+        self.other=self.ledger.ensure_account(str(uuid.uuid4()))
+        class StageSessions:
+            def create(inner,params,options=None):
+                oid=params["client_reference_id"]
+                assert options["idempotency_key"]=="sad-stage-"+oid
+                assert params["metadata"]["environment"]=="staging"
+                return {"id":"cs_test_"+oid.replace("-",""),"url":"https://checkout.stripe.com/c/pay/cs_test_"+oid.replace("-",""),
+                        "livemode":False,"amount_total":params["line_items"][0]["price_data"]["unit_amount"],"currency":"cad"}
+        fake=SimpleNamespace(v1=SimpleNamespace(checkout=SimpleNamespace(sessions=StageSessions())))
+        self.stripe=LiveStripe("rk_test_ci_fixture",self.webhook_secret,"https://sad-staging.example.test",client=fake,environment="staging")
+    def tearDown(self):self.clean()
+    def test_staging_rejects_live_and_credits_test_only_once(self):
+        oid,sid,_=self.order()
+        e=self.event(oid,sid,"pi_"+uuid.uuid4().hex,livemode=False,metadata={"sad_order":oid,"environment":"staging"})
+        with self.assertRaisesRegex(WalletError,"incorrect_payment_environment"):self.signed(e,live=True)
+        with self.assertRaisesRegex(WalletError,"invalid_checkout_order"):self.signed({**e,"metadata":{"sad_order":oid,"environment":"production"}},live=False)
+        with self.assertRaisesRegex(WalletError,"invalid_checkout_order"):self.signed({**e,"id":"cs_live_"+uuid.uuid4().hex},live=False)
+        self.assertTrue(self.signed(e,live=False)["credited"])
+        self.assertTrue(self.signed(e,live=False)["duplicate"])
+        self.assertEqual(self.ledger.status(self.user)["balance"],50)
+        self.assertEqual(self.ledger.status(self.other)["balance"],0)
+
+
+class StagingServerTest(AioHTTPTestCase):
+    async def get_application(self):
+        from unittest.mock import patch
+        import server
+        origin="https://sad-staging.example.test"
+        opts={"APP_ENV":"staging","PUBLIC_ORIGIN":origin,"STAGING_AUTH_BASE_URL":"https://auth-staging.example.test/neondb/auth",
+              "STAGING_TERMS_URL":origin+"/stage-terms","STAGING_PRIVACY_URL":origin+"/stage-privacy","STAGING_SUPPORT_EMAIL":"support@example.test"}
+        self.env=patch.dict(os.environ,opts,clear=False);self.env.start()
+        self.gateway=ProductionGateway(SimpleNamespace(close=lambda:None),None,None,origin,False,mode="staging")
+        with patch.object(ProductionGateway,"from_environment",return_value=self.gateway):
+            return server.make_app(premium_preview=False)
+    async def asyncTearDown(self):
+        try:await super().asyncTearDown()
+        finally:self.env.stop()
+    async def test_staging_labeled_and_no_payment_routes_when_identity_only(self):
+        r=await self.client.get("/");self.assertEqual(r.status,200);page=await r.text()
+        self.assertIn('data-release-mode="staging"',page);self.assertIn("MODE TEST",page)
+        r=await self.client.get("/stage-terms");self.assertEqual(r.status,200)
+        r=await self.client.get("/stage-privacy");self.assertEqual(r.status,200)
+        r=await self.client.get("/health");j=await r.json();self.assertEqual(j["release_mode"],"staging")
+        self.assertFalse(j["payments_live"]);self.assertFalse(j["stripe_test"]);self.assertFalse(j["wallet_demo"])
+        for path in ("/api/stripe/live-webhook","/api/stripe/test-webhook","/api/stripe/staging-webhook","/api/wallet/test-credit"):
+            r=await self.client.post(path,json={});self.assertEqual(r.status,404)

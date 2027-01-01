@@ -34,7 +34,10 @@ def prices(owned):
     return left
 
 class LiveLedger:
-    def __init__(self,database_url,*,local_ci=False):
+    def __init__(self,database_url,*,local_ci=False,environment="production"):
+        if environment not in ("production","staging"):raise ValueError("Invalid isolated release environment")
+        self.environment=environment
+        self.session_prefix="cs_live_" if environment=="production" else "cs_test_"
         if not database_url:raise ValueError("Dedicated production PostgreSQL required")
         p=urlparse(database_url)
         local=p.hostname in ("localhost","127.0.0.1","postgres") and p.path=="/sad_test"
@@ -45,7 +48,7 @@ class LiveLedger:
                 self.db.executescript((Path(__file__).parent/"live_wallet_schema.sql").read_text())
                 self.db.execute("INSERT INTO live_wallet.release_marker(environment) VALUES ('local-ci') ON CONFLICT (id) DO NOTHING")
             marker=self.db.execute("SELECT environment FROM live_wallet.release_marker WHERE id=true").fetchone()
-            if not marker or marker["environment"]!=("local-ci" if local_ci else "production"):
+            if not marker or marker["environment"]!=("local-ci" if local_ci else environment):
                 raise ValueError("Wrong database release marker")
             if not local_ci:
                 role=self.db.execute("""SELECT current_user AS actor,
@@ -54,7 +57,7 @@ class LiveLedger:
                   has_table_privilege(current_user,'live_wallet.ledger','DELETE') AS delete_ledger,
                   has_table_privilege(current_user,'public.wallets','SELECT') AS read_demo,
                   has_column_privilege(current_user,'neon_auth."user"','email','SELECT') AS read_email""").fetchone()
-                if role["actor"]!="sad_live_runtime" or not role["append_ledger"] or any(role[x] for x in ("rewrite_ledger","delete_ledger","read_demo","read_email")):
+                if role["actor"]!=("sad_live_runtime" if environment=="production" else "sad_staging_runtime") or not role["append_ledger"] or any(role[x] for x in ("rewrite_ledger","delete_ledger","read_demo","read_email")):
                     raise ValueError("Production requires the least-privilege runtime role")
         except BaseException:
             self.db.close()
@@ -133,7 +136,7 @@ class LiveLedger:
             return dict(self.db.execute("SELECT * FROM live_wallet.orders WHERE id=?",(oid,)).fetchone())
 
     def record_session(self,order_id,session_id,url):
-        if not isinstance(session_id,str) or not session_id.startswith("cs_live_"):raise WalletError("incorrect_payment_environment",400)
+        if not isinstance(session_id,str) or not session_id.startswith(self.session_prefix):raise WalletError("incorrect_payment_environment",400)
         url=checkout_url(url)
         with self.db.transaction():
             order=self.db.execute("SELECT * FROM live_wallet.orders WHERE id=? FOR UPDATE",(uid(order_id),)).fetchone()
@@ -164,7 +167,7 @@ class LiveLedger:
         # This helper is used only AFTER signature, mode, metadata and event-type
         # validation, inside a locked transaction. A signed provider event can
         # repair a lost response between Stripe and the database.
-        if not isinstance(session_id,str) or not re.fullmatch(r"cs_live_[A-Za-z0-9_]{5,240}",session_id):
+        if not isinstance(session_id,str) or not re.fullmatch(re.escape(self.session_prefix)+r"[A-Za-z0-9_]{5,240}",session_id):
             raise WalletError("incorrect_payment_environment",400)
         if type(amount) is not int or amount!=order["amount_cents"] or currency!=order["currency"]:
             raise WalletError("payment_amount_mismatch",409)
