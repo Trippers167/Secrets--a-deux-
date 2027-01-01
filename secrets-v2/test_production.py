@@ -1,0 +1,181 @@
+"""Production controls: fixtures only, never Stripe or a remote database."""
+import concurrent.futures, os, unittest, json, hmac, hashlib, time, uuid
+from types import SimpleNamespace
+from urllib.parse import urlparse
+from aiohttp import web
+from aiohttp.test_utils import AioHTTPTestCase
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+import jwt
+from wallet import WalletError
+from production_ledger import LiveLedger, TERMS_VERSION
+from production_payments import LiveStripe, LiveIdentity, validate_release
+from production_api import ProductionGateway
+
+URL=os.getenv("TEST_WALLET_DATABASE_URL")
+def safe_ci():
+    if not URL:return False
+    p=urlparse(URL)
+    if p.hostname not in ("localhost","127.0.0.1","postgres") or p.path!="/sad_test":
+        raise RuntimeError("Refusing to use a real database")
+    return True
+
+class Sessions:
+    def __init__(self):self.calls=0
+    def create(self,params,options=None):
+        self.calls+=1
+        oid=params["client_reference_id"]
+        assert options["idempotency_key"]=="sad-live-"+oid
+        assert "payment_method_types" not in params
+        assert params["metadata"]["environment"]=="production"
+        return {"id":"cs_live_"+oid.replace("-",""),"url":"https://checkout.stripe.com/c/pay/cs_live_"+oid.replace("-",""),
+                "livemode":True,"amount_total":params["line_items"][0]["price_data"]["unit_amount"],"currency":"cad"}
+
+class Fixtures:
+    webhook_secret="whsec_ci_only_fixture"
+    def fixture(self):
+        self.ledger=LiveLedger(URL,local_ci=True)
+        self.user=self.ledger.ensure_account(str(uuid.uuid4()))
+        self.other=self.ledger.ensure_account(str(uuid.uuid4()))
+        self.factory=Sessions()
+        fake=SimpleNamespace(v1=SimpleNamespace(checkout=SimpleNamespace(sessions=self.factory)))
+        self.stripe=LiveStripe("rk_live_ci_only_fixture",self.webhook_secret,"https://release.example.test",client=fake)
+    def consent(self):
+        self.ledger.accept_terms(self.user,adult=True,version=TERMS_VERSION)
+    def order(self,bundle="50",key="purchase-ci-key-001"):
+        self.consent()
+        result=self.stripe.start(self.ledger,self.user,bundle,key)
+        row=self.ledger.prepare(self.user,bundle,key)
+        return str(row["id"]),row["session_id"],result
+    def sign(self,obj,kind="checkout.session.completed",event_id=None,live=True):
+        event={"id":event_id or "evt_"+uuid.uuid4().hex,"object":"event","type":kind,"livemode":live,"data":{"object":obj}}
+        payload=json.dumps(event,separators=(",",":")).encode();ts=int(time.time())
+        sig=hmac.new(self.webhook_secret.encode(),str(ts).encode()+b"."+payload,hashlib.sha256).hexdigest()
+        return payload,f"t={ts},v1={sig}"
+    def event(self,oid,sid,pi,amount=499,**patch):
+        return {"object":"checkout.session","id":sid,"livemode":True,"mode":"payment","payment_status":"paid","amount_total":amount,"currency":"cad",
+                "client_reference_id":oid,"payment_intent":pi,"metadata":{"sad_order":oid,"environment":"production"},**patch}
+    def signed(self,obj,kind="checkout.session.completed",**kwargs):
+        return self.stripe.webhook(self.ledger,*self.sign(obj,kind,**kwargs))
+    def clean(self):self.ledger.close()
+
+@unittest.skipUnless(safe_ci(),"isolated Postgres CI required")
+class LedgerSecurity(Fixtures,unittest.TestCase):
+    def setUp(self):self.fixture()
+    def tearDown(self):self.clean()
+
+    def test_consent_and_pending_and_prices(self):
+        with self.assertRaisesRegex(WalletError,"consent_required"):self.ledger.prepare(self.user,"20","purchase-ci-key-000")
+        with self.assertRaisesRegex(WalletError,"consent_required"):self.ledger.accept_terms(self.user,adult=False,version=TERMS_VERSION)
+        self.consent()
+        with self.assertRaisesRegex(WalletError,"unknown_bundle"):self.ledger.prepare(self.user,"999","purchase-ci-key-000")
+        row=self.ledger.prepare(self.user,"20","purchase-ci-key-000")
+        self.assertEqual(row["amount_cents"],199)
+        self.assertEqual(self.ledger.status(self.user)["balance"],0)
+        with self.assertRaisesRegex(WalletError,"payment_pending"):self.ledger.prepare(self.user,"50","purchase-ci-key-002")
+        with self.assertRaisesRegex(WalletError,"idempotency_conflict"):self.ledger.prepare(self.user,"50","purchase-ci-key-000")
+
+    def test_credit_only_valid_signed_payment_and_replay(self):
+        oid,sid,first=self.order()
+        second=self.stripe.start(self.ledger,self.user,"50","purchase-ci-key-001")
+        self.assertEqual(first,second);self.assertEqual(self.factory.calls,1)
+        pi="pi_"+uuid.uuid4().hex
+        e=self.event(oid,sid,pi)
+        body,sig=self.sign(e)
+        with self.assertRaisesRegex(WalletError,"invalid_signature"):self.stripe.webhook(self.ledger,body,"t=0,v1=bad")
+        with self.assertRaisesRegex(WalletError,"incorrect_payment_environment"):self.signed(e,live=False)
+        with self.assertRaisesRegex(WalletError,"payment_amount_mismatch"):self.signed({**e,"amount_total":1})
+        with self.assertRaisesRegex(WalletError,"payment_amount_mismatch"):self.signed({**e,"currency":"usd"})
+        with self.assertRaisesRegex(WalletError,"session_conflict"):self.signed({**e,"id":"cs_live_wrong"})
+        self.assertTrue(self.signed({**e,"payment_status":"unpaid"})["ignored"])
+        self.assertEqual(self.ledger.status(self.user)["balance"],0)
+        with concurrent.futures.ThreadPoolExecutor(2) as x:
+            jobs=[x.submit(self.stripe.webhook,self.ledger,body,sig) for _ in range(2)]
+            credited=[j.result().get("credited") for j in jobs]
+        self.assertEqual(credited.count(True),1)
+        self.assertEqual(self.ledger.status(self.user)["balance"],50)
+        self.assertEqual(self.ledger.status(self.other)["balance"],0)
+        self.assertEqual(len(self.ledger.status(self.user)["history"]),1)
+        with self.assertRaisesRegex(WalletError,"price_changed"):self.ledger.redeem(self.user,"mixed","redeem-ci-key-0001",1)
+        self.assertEqual(self.ledger.redeem(self.user,"mixed","redeem-ci-key-0001",20)["balance"],30)
+        self.assertEqual(self.ledger.redeem(self.user,"mixed","redeem-ci-key-0001",20)["balance"],30)
+        self.assertEqual(len(self.ledger.status(self.user)["history"]),2)
+
+    def test_refund_before_and_dispute_after_payment(self):
+        oid,sid,_=self.order();pi="pi_"+uuid.uuid4().hex
+        self.signed({"object":"charge","livemode":True,"payment_intent":pi},"charge.refunded")
+        self.assertTrue(self.signed(self.event(oid,sid,pi))["review"])
+        self.assertEqual(self.ledger.status(self.user)["balance"],0)
+        self.assertTrue(self.ledger.status(self.user)["frozen"])
+        with self.assertRaisesRegex(WalletError,"account_review"):self.ledger.redeem(self.user,"couple","redeem-ci-key-0002",20)
+        # A different identity remains isolated.
+        self.user=self.other
+        oid,sid,_=self.order(); pi="pi_"+uuid.uuid4().hex
+        self.assertTrue(self.signed(self.event(oid,sid,pi))["credited"])
+        self.signed({"object":"dispute","livemode":True,"payment_intent":pi},"charge.dispute.created")
+        self.assertTrue(self.ledger.status(self.user)["frozen"])
+        self.assertFalse(self.signed(self.event(oid,sid,pi))["credited"])
+        self.assertEqual(self.ledger.status(self.user)["balance"],50)
+        with self.assertRaisesRegex(WalletError,"account_review"):self.ledger.prepare(self.user,"20","purchase-ci-key-002")
+
+    def test_expiry_releases_pending_order_but_never_mints(self):
+        oid,sid,_=self.order()
+        obj=self.event(oid,sid,"pi_"+uuid.uuid4().hex,payment_status="unpaid")
+        self.signed(obj,"checkout.session.expired")
+        self.assertEqual(self.ledger.status(self.user)["balance"],0)
+        other=self.ledger.prepare(self.user,"20","purchase-ci-key-456")
+        self.assertNotEqual(str(other["id"]),oid)
+
+class AuthAndRelease(unittest.TestCase):
+    def test_release_gate(self):
+        with self.assertRaises(ValueError):validate_release({"APP_ENV":"demo"})
+        with self.assertRaises(ValueError):validate_release({"APP_ENV":"production","WALLET_DATABASE_URL":"demo"})
+        with self.assertRaises(ValueError):LiveStripe("sk_test_bad","whsec_fixture","https://release.example.test")
+        with self.assertRaises(ValueError):LiveStripe("rk_live_fixture","whsec_fixture","https://secrets-a-deux-v2-test.onrender.com")
+
+    def test_verified_issuer_signature_expiry(self):
+        private=Ed25519PrivateKey.generate()
+        public=private.public_key()
+        ks=SimpleNamespace(get_signing_key_from_jwt=lambda t:SimpleNamespace(key=public))
+        identity=LiveIdentity("https://auth.example.test/db/auth","https://auth.example.test/db/auth/.well-known/jwks.json","sad",key_client=ks)
+        user=str(uuid.uuid4());now=int(time.time())
+        claims={"iss":"https://auth.example.test","sub":user,"iat":now,"exp":now+900,"aud":"sad"}
+        tok=lambda c,key=private:jwt.encode(c,key,algorithm="EdDSA",headers={"kid":"fixture"})
+        self.assertEqual(identity.verify(tok(claims)),user)
+        for c,k in (({**claims,"iss":"https://other.example.test"},private),({**claims,"aud":"other"},private),
+                    ({**claims,"exp":now-60,"iat":now-900},private),(claims,Ed25519PrivateKey.generate())):
+            with self.assertRaisesRegex(WalletError,"wallet_unauthorized"):identity.verify(tok(c,k))
+
+    def test_live_mount_rejects_demo_routes(self):
+        app=web.Application()
+        async def x(req):return web.json_response({})
+        app.router.add_get("/api/wallet/status",x)
+        gateway=ProductionGateway(None,None,None,"https://release.example.test",False)
+        with self.assertRaises(ValueError):gateway.mount(app)
+
+@unittest.skipUnless(safe_ci(),"isolated Postgres CI required")
+class LiveAPITest(Fixtures,AioHTTPTestCase):
+    async def get_application(self):
+        self.fixture()
+        # Auth provider validation is tested with signed EdDSA tokens above.
+        self.ledger.verified_user=lambda user:user==self.user
+        class Identity:
+            def verify(inner,token):
+                if token=="fixture-session":return self.user
+                raise WalletError("wallet_unauthorized",401)
+        self.gateway=ProductionGateway(self.ledger,Identity(),self.stripe,"https://release.example.test",False)
+        app=web.Application(client_max_size=4096);self.gateway.mount(app)
+        return app
+    async def asyncTearDown(self):
+        try:await super().asyncTearDown()
+        finally:self.clean()
+    async def test_access_control_and_pause(self):
+        r=await self.client.get("/api/live-wallet/status");self.assertEqual(r.status,401)
+        auth={"Authorization":"Bearer fixture-session","Origin":"https://release.example.test"}
+        r=await self.client.get("/api/live-wallet/status",headers=auth);self.assertEqual(r.status,200)
+        self.assertFalse((await r.json())["new_sales"])
+        r=await self.client.post("/api/live-wallet/consent",json={"adult_confirmed":True,"terms_version":TERMS_VERSION},headers={**auth,"Origin":"https://evil.example"});self.assertEqual(r.status,403)
+        r=await self.client.post("/api/live-wallet/consent",json={"adult_confirmed":True,"terms_version":TERMS_VERSION},headers=auth);self.assertEqual(r.status,200)
+        r=await self.client.post("/api/live-wallet/checkout",json={"bundle":"20","request_id":"purchase-ci-key-123"},headers=auth);self.assertEqual(r.status,403)
+        r=await self.client.post("/api/live-wallet/test-credit",json={"bundle":"20"},headers=auth);self.assertEqual(r.status,404)
+        r=await self.client.post("/api/wallet/test-credit",json={"bundle":"20"},headers=auth);self.assertEqual(r.status,404)
+        self.assertEqual(self.factory.calls,0)

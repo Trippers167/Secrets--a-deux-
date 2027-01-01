@@ -1,7 +1,7 @@
 name: Fusion 2.0 - tests
 on:
   push:
-    branches: [v2-fusion-design, v2-complicite]
+    branches: [v2-fusion-design, v2-complicite, release-security]
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt playwright
-      - run: python -m unittest -v test_questions test_game test_wallet test_postgres
+      - run: python -m unittest -v test_questions test_game test_wallet test_postgres test_production
       - run: node --check static/app.js && node --check static/wallet.js
       - run: python -m playwright install --with-deps chromium
       - run: python test_browser.py
