@@ -415,3 +415,5 @@ body::before{animation-duration:var(--cardiac-cycle)}
 .wallet-confirm{margin:12px 0;padding:12px;border:1px solid var(--gold);border-radius:14px;background:var(--gold-soft)}
 .wallet-confirm p{margin:0 0 8px;line-height:1.4}.wallet-confirm .btn{margin:6px 0 0}
 .wallet-history{list-style:none;padding:0;margin:5px 0}.wallet-history li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:9px 3px;font-size:13px;overflow-wrap:anywhere}.wallet-history strong{color:var(--gold);white-space:nowrap}
+
+.wallet-recovery{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}.wallet-recovery input{width:100%;box-sizing:border-box;padding:11px;margin:8px 0;border:1px solid var(--line);border-radius:12px;background:#20111f;color:#fff}.wallet-key{display:block;padding:12px;margin:8px 0;background:#180d18;border:1px dashed var(--gold);border-radius:10px;font-family:monospace;overflow-wrap:anywhere;user-select:all;color:#ffe2a0}

@@ -76,6 +76,22 @@ class WalletTests(unittest.TestCase):
             self.assertEqual(self.store.status(self.owner)["balance"],0)
             self.assertEqual(len(self.store.status(self.owner)["owned"]),2)
         finally:other.close()
+    def test_recovery_rotates_access_and_preserves_wallet(self):
+        self.store.credit_test(self.owner,"20",self.key(1))
+        key=self.store.issue_recovery(self.owner,self.token)
+        self.assertTrue(self.store.status(self.owner)["has_recovery"])
+        code_hash=self.store.db.execute("SELECT code_hash FROM recovery_codes WHERE wallet_id=?",(self.owner,)).fetchone()[0]
+        self.assertNotEqual(code_hash,key); self.assertEqual(len(code_hash),64)
+        new_token,owner=self.store.recover(key)
+        self.assertEqual(owner,self.owner); self.assertIsNone(self.store.authorize(self.token))
+        self.assertEqual(self.store.authorize(new_token),self.owner)
+        with self.assertRaisesRegex(WalletError,"wallet_unauthorized"):
+            self.store.credit_test(owner,"20",self.key(2),self.token)
+        self.assertEqual(self.store.status(owner)["balance"],20)
+        new_key=self.store.issue_recovery(owner,new_token)
+        with self.assertRaisesRegex(WalletError,"recovery_invalid"):self.store.recover(key)
+        self.assertEqual(self.store.recover(new_key)[1],owner)
+
     def test_invalid_bundle_and_account_isolation(self):
         other_token,other=self.store.create()
         with self.assertRaisesRegex(WalletError,"unknown_bundle"):

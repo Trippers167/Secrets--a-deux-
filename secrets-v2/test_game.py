@@ -246,6 +246,24 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await response.json())['balance'],30)
         self.assertNotIn('wallet_token',await (await self.client.get('/api/wallet/status',headers=headers)).json())
 
+    async def test_recovery_api_rotates_and_preserves_coins(self):
+        headers={'Origin':self.origin}
+        wallet=await (await self.client.post('/api/wallet/create',json={},headers=headers)).json()
+        token=wallet['wallet_token'];headers['Authorization']='Bearer '+token
+        credit=await self.client.post('/api/wallet/test-credit',json={'bundle':'20','request_id':'test-credit-recovery-1'},headers=headers)
+        self.assertEqual(credit.status,200)
+        code=await (await self.client.post('/api/wallet/recovery-code',json={'confirm':True},headers=headers)).json()
+        restored=await self.client.post('/api/wallet/recover',json={'recovery_code':code['recovery_code']},headers={'Origin':self.origin})
+        self.assertEqual(restored.status,200)
+        result=await restored.json()
+        self.assertEqual(result['balance'],20)
+        self.assertNotEqual(result['wallet_token'],token)
+        self.assertEqual((await self.client.get('/api/wallet/status',headers=headers)).status,401)
+        # A real payment cannot be requested through the default demo deployment.
+        headers['Authorization']='Bearer '+result['wallet_token']
+        nope=await self.client.post('/api/wallet/checkout-test',json={'bundle':'20','request_id':'test-checkout-disabled'},headers=headers)
+        self.assertEqual(nope.status,403)
+
     async def test_premium_cannot_be_enabled_when_locked(self):
         async with TestClient(TestServer(make_app(premium_preview=False))) as locked:
             origin=str(locked.server.make_url('/')).rstrip('/')

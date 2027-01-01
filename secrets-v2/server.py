@@ -12,8 +12,16 @@ ROOMS = web.AppKey("rooms", dict)
 SOCKETS = web.AppKey("sockets", set)
 PREMIUM_PREVIEW = web.AppKey("premium_preview", bool)
 from wallet import WalletStore, WalletError
+try:
+    import psycopg
+    from psycopg_pool import PoolTimeout
+    DB_ERRORS=(sqlite3.Error,psycopg.Error,PoolTimeout)
+except ImportError:
+    DB_ERRORS=(sqlite3.Error,)
 WALLET = web.AppKey("wallet", WalletStore)
 WALLET_HITS = web.AppKey("wallet_hits", dict)
+from stripe_checkout import StripeSandbox
+STRIPE_TEST = web.AppKey('stripe_test',StripeSandbox)
 from question_bank import MODES, PREMIUM_BANKS, pool, build_deck, clean_history, valid_lang, replacement, localize
 
 def token(n=24): return secrets.token_urlsafe(n)
@@ -93,10 +101,20 @@ def report_result(room):
     return {"correct": correct, "guesses": guesses, "skipped": room["skipped"],
             "percent": round(100 * correct / guesses) if guesses else None}
 
-def refresh_premium(room, wallet):
+async def wallet_owner(wallet,token):
+    if not wallet:return None
+    try:return await asyncio.to_thread(wallet.authorize,token)
+    except DB_ERRORS:return None
+
+async def refresh_premium(room, wallet):
     product="couple" if room['mode']=="couple" else room['premium_variant']
-    unlocked=bool(wallet and room['premium_preview'] and any(
-        wallet.owns(p.get('wallet_id'),product) for p in room['players'].values()))
+    variant=room['premium_variant']
+    owners=[p.get('wallet_id') for p in room['players'].values() if p.get('wallet_id')]
+    try:
+        unlocked=bool(wallet and room['premium_preview'] and owners and await asyncio.to_thread(
+            lambda: any(wallet.owns(owner,product) for owner in owners)))
+    except DB_ERRORS:unlocked=False
+    if variant!=room['premium_variant'] or owners!=[p.get('wallet_id') for p in room['players'].values() if p.get('wallet_id')]:return
     if room.get('premium_unlocked') and not unlocked:
         room['premium_ready'].clear()
     room['premium_unlocked']=unlocked
@@ -148,6 +166,7 @@ async def ws_route(request):
             if not isinstance(obj, dict): await err('Message invalide.'); continue
             kind = obj.get('type')
             if room is None:
+                initial_wallet=await wallet_owner(wallet,obj.get('wallet_token')) if kind in ('create','join','resume') else None
                 trim_rooms(rooms)
                 if kind not in ('create','join','resume'): await err('Crée ou rejoins une partie.'); continue
                 if kind == 'create':
@@ -157,7 +176,7 @@ async def ws_route(request):
                     rid = token(16); pid = token(12)
                     room = {'code':rid,'join_code':new_join_code(rooms),'mode':mode,'host':pid,'players':{},'phase':'lobby','game':0,'ready':set(),'premium_ready':set(),'premium':False,'premium_variant':'mixed','premium_preview':app[PREMIUM_PREVIEW],'premium_unlocked':False,'guesses':0,'correct':0,'skipped':0,'round':0,'questions':[],'seen_in_room':set(),'daily':obj.get('daily') is True, 'secret':None,'result':None,'active':now}
                     rooms[rid]=room; player=pid
-                    room['players'][pid]={'name':name,'token':token(),'score':0,'guesses':0,'correct':0,'ws':ws,'lang':valid_lang(obj.get('lang')),'history':clean_history(obj.get('history')),'wallet_id':wallet.authorize(obj.get('wallet_token')) if wallet else None}
+                    room['players'][pid]={'name':name,'token':token(),'score':0,'guesses':0,'correct':0,'ws':ws,'lang':valid_lang(obj.get('lang')),'history':clean_history(obj.get('history')),'wallet_id':initial_wallet}
                 else:
                     rid = obj.get('room')
                     candidate = find_by_join_code(rooms, obj.get('code')) if kind == 'join' and 'code' in obj else (rooms.get(rid) if isinstance(rid,str) else None)
@@ -168,14 +187,14 @@ async def ws_route(request):
                         if candidate['phase']!='lobby': await err('La partie a déjà commencé.'); continue
                         if len(candidate['players']) >= (2 if candidate['mode']=='couple' else 12): await err('La partie est complète.'); continue
                         if any(p['name'].casefold()==name.casefold() for p in candidate['players'].values()): await err('Ce prénom est déjà utilisé.'); continue
-                        player=token(12); room=candidate; room['players'][player]={'name':name,'token':token(),'score':0,'guesses':0,'correct':0,'ws':ws,'lang':valid_lang(obj.get('lang')),'history':clean_history(obj.get('history')),'wallet_id':wallet.authorize(obj.get('wallet_token')) if wallet else None}
+                        player=token(12); room=candidate; room['players'][player]={'name':name,'token':token(),'score':0,'guesses':0,'correct':0,'ws':ws,'lang':valid_lang(obj.get('lang')),'history':clean_history(obj.get('history')),'wallet_id':initial_wallet}
                     else:
                         pid=obj.get('player'); cred=obj.get('token'); p=candidate['players'].get(pid) if isinstance(pid,str) else None
                         if not p or not isinstance(cred,str) or not secrets.compare_digest(p['token'],cred): await err('Session expirée. Rejoins une nouvelle partie.'); continue
                         player=pid; room=candidate; previous=p['ws']; p['ws']=ws; p['lang']=valid_lang(obj.get('lang',p['lang']))
-                        if wallet and not p.get('wallet_id'): p['wallet_id']=wallet.authorize(obj.get('wallet_token'))
+                        if wallet and not p.get('wallet_id'): p['wallet_id']=initial_wallet
                         if previous and previous is not ws and not previous.closed: await previous.close(code=1000)
-                refresh_premium(room,wallet)
+                await refresh_premium(room,wallet)
                 room['active']=now
                 await send(ws,{'type':'session','room':room['code'],'player':player,'token':room['players'][player]['token']})
                 await broadcast(room); continue
@@ -189,7 +208,7 @@ async def ws_route(request):
                 if not room['players']: rooms.pop(room['code'],None)
                 else:
                     if room['host']==player: room['host']=next(iter(room['players']))
-                    refresh_premium(room,wallet)
+                    await refresh_premium(room,wallet)
                     await broadcast(room)
                 room=None; player=None; await send(ws,{'type':'left'}); continue
             elif kind=='start' and phase=='lobby' and player==room['host']:
@@ -199,24 +218,28 @@ async def ws_route(request):
                 if not wallet:
                     await err('Portefeuille indisponible.'); continue
                 if kind=='wallet_attach':
-                    owner=wallet.authorize(obj.get('wallet_token'))
+                    owner=await wallet_owner(wallet,obj.get('wallet_token'))
+                    if room['phase'] not in ('lobby','finished') or room['players'].get(player,{}).get('ws') is not ws:
+                        await err('Le salon a changé.'); continue
                     current=room['players'][player].get('wallet_id')
                     if not owner or (current and current!=owner):
                         await err('Portefeuille non reconnu pour cette session.'); continue
                     room['players'][player]['wallet_id']=owner
-                refresh_premium(room,wallet)
+                await refresh_premium(room,wallet)
             elif kind=='premium_variant' and phase in ('lobby','finished') and player==room['host'] and room['premium_preview'] and room['mode']=='friends':
                 variant=obj.get('variant')
                 if not isinstance(variant,str) or variant not in PREMIUM_BANKS:
                     await err('Pack Premium inconnu.'); continue
                 if room['premium_variant']!=variant:
-                    room['premium_variant']=variant; room['premium_ready'].clear(); refresh_premium(room,wallet)
+                    room['premium_variant']=variant; room['premium_ready'].clear(); await refresh_premium(room,wallet)
             elif kind=='premium_ready' and phase in ('lobby','finished') and obj.get('game')==room['game']:
                 # Billing is deliberately absent in this beta. Only the dedicated
                 # test service can grant a preview, and every player must opt in.
                 if not room['premium_preview']:
                     await err('Premium non disponible : paiement non activé.'); continue
-                refresh_premium(room,wallet)
+                await refresh_premium(room,wallet)
+                if room['phase']!=phase or obj.get('game')!=room['game'] or room['players'].get(player,{}).get('ws') is not ws:
+                    await err('Le salon a changé.'); continue
                 if not room['premium_unlocked']:
                     await err('Débloque ce pack avec les coins de test avant de jouer.'); continue
                 if obj.get('variant')!=room['premium_variant'] or type(obj.get('ready')) is not bool:
@@ -275,7 +298,10 @@ async def asset(request):
     name=request.match_info['name']
     if name not in ('app.js','style.css','sound.js','logo.svg','heart.webp','heart-icon.png','circulation.json','circulation.js','heart-atlas.js','heart-cutaway.svg','wallet.js'): raise web.HTTPNotFound()
     return web.FileResponse(BASE/'static'/name)
-async def health(request): return web.json_response({'ok':True,'version':'2.9-coins-beta','premium_preview':request.app[PREMIUM_PREVIEW],'wallet_demo':WALLET in request.app})
+async def health(request): return web.json_response({'ok':True,'version':'2.10-wallet-recovery-beta','premium_preview':request.app[PREMIUM_PREVIEW],'wallet_demo':WALLET in request.app,'wallet_storage':'postgres' if request.app.get(WALLET) and request.app[WALLET].postgres else 'temporary','stripe_test':STRIPE_TEST in request.app,'payments_live':False})
+
+def wallet_status_response(app,data):
+    return {**data,"stripe_test":STRIPE_TEST in app,"wallet_storage":"postgres" if app[WALLET].postgres else "temporary"}
 
 def wallet_response(code,status):
     return web.json_response({"error":code},status=status)
@@ -302,28 +328,60 @@ async def wallet_api(request):
             if not isinstance(body,dict): return wallet_response("invalid_body",400)
             if action=="create":
                 wallet_rate(app,"create",120)
-                token,owner=store.create()
-                return web.json_response({"wallet_token":token,**store.status(owner)},status=201)
+                token,owner=await asyncio.to_thread(store.create)
+                status=await asyncio.to_thread(store.status,owner)
+                return web.json_response({"wallet_token":token,**wallet_status_response(app,status)},status=201)
+            if action=="recover":
+                wallet_rate(app,"recover",60)
+                token,owner=await asyncio.to_thread(store.recover,body.get("recovery_code"))
+                status=await asyncio.to_thread(store.status,owner,token)
+                return web.json_response({"wallet_token":token,**wallet_status_response(app,status)})
         authorization=request.headers.get("Authorization","")
-        owner=store.authorize(authorization[7:]) if authorization.startswith("Bearer ") else None
+        token=authorization[7:] if authorization.startswith("Bearer ") else None
+        owner=await asyncio.to_thread(store.authorize,token)
         if not owner: return wallet_response("wallet_unauthorized",401)
         wallet_rate(app,owner,120)
         if request.method=="GET" and action=="status":
-            return web.json_response(store.status(owner))
+            return web.json_response(wallet_status_response(app,await asyncio.to_thread(store.status,owner,token)))
         if request.method=="POST":
             if action=="test-credit":
-                return web.json_response(store.credit_test(owner,body.get("bundle"),body.get("request_id")))
+                return web.json_response(wallet_status_response(app,await asyncio.to_thread(store.credit_test,owner,body.get("bundle"),body.get("request_id"),token)))
             if action=="redeem":
-                return web.json_response(store.redeem(owner,body.get("product"),body.get("request_id"),body.get("expected_price")))
+                return web.json_response(wallet_status_response(app,await asyncio.to_thread(store.redeem,owner,body.get("product"),body.get("request_id"),body.get("expected_price"),token)))
+            if action=="checkout-test":
+                sandbox=app.get(STRIPE_TEST)
+                if not sandbox:return wallet_response("stripe_test_disabled",403)
+                try:return web.json_response(await asyncio.to_thread(sandbox.start,store,owner,body.get("bundle"),body.get("request_id"),token))
+                except WalletError:raise
+                except Exception:return wallet_response("checkout_unavailable",503)
+            if action=="recovery-code":
+                if body.get("confirm") is not True:return wallet_response("confirmation_required",400)
+                return web.json_response({"recovery_code":await asyncio.to_thread(store.issue_recovery,owner,token)})
         return wallet_response("unknown_action",404)
     except WalletError as exc:
         return wallet_response(exc.code,exc.status)
-    except sqlite3.Error:
+    except DB_ERRORS:
         return wallet_response("wallet_unavailable",503)
+
+async def stripe_test_webhook(request):
+    sandbox=request.app.get(STRIPE_TEST)
+    if not sandbox:return wallet_response("stripe_test_disabled",403)
+    # Signature verification needs the exact unparsed payload.
+    try: payload=await request.clone(client_max_size=262144).read()
+    except web.HTTPRequestEntityTooLarge:return wallet_response("payload_too_large",413)
+    try:
+        result=await asyncio.to_thread(sandbox.webhook,request.app[WALLET],payload,request.headers.get("Stripe-Signature",""))
+        return web.json_response(result)
+    except WalletError as exc:return wallet_response(exc.code,exc.status)
+    except DB_ERRORS:return wallet_response("wallet_unavailable",503)
+    except (ValueError,KeyError,TypeError):return wallet_response("invalid_webhook",400)
+    except Exception:
+        # Stripe's signature failure class is provider-specific. Do not echo any payload.
+        return wallet_response("webhook_unavailable",503)
 
 async def wallet_cleanup(app):
     try: yield
-    finally: app[WALLET].close()
+    finally: await asyncio.to_thread(app[WALLET].close)
 async def cleanup_rooms(app):
     async def sweep():
         while True:
@@ -349,11 +407,15 @@ def make_app(premium_preview=None, wallet_path=None):
     if premium_preview:
         # These are test coins only. The free Render filesystem can be erased.
         path=wallet_path or os.getenv("WALLET_DB_PATH") or ("/tmp/secrets-a-deux-demo-wallet.sqlite3" if os.getenv("RENDER_EXTERNAL_URL") else ":memory:")
-        app[WALLET]=WalletStore(path)
+        app[WALLET]=WalletStore(path,database_url=os.getenv("WALLET_DATABASE_URL") if wallet_path is None else None)
         app[WALLET_HITS]={}
         app.cleanup_ctx.append(wallet_cleanup)
+        if os.getenv("STRIPE_SANDBOX_ENABLED")=="1":
+            if not app[WALLET].postgres:raise ValueError("Stripe sandbox requires durable Postgres")
+            origin=os.getenv("PUBLIC_ORIGIN") or os.getenv("RENDER_EXTERNAL_URL") or ""
+            app[STRIPE_TEST]=StripeSandbox(os.environ["STRIPE_TEST_SECRET_KEY"],os.environ["STRIPE_TEST_WEBHOOK_SECRET"],origin)
     app[ROOMS]={}; app[SOCKETS]=set(); app.on_shutdown.append(shutdown); app.cleanup_ctx.append(cleanup_rooms)
-    app.router.add_get('/',index); app.router.add_get('/ws',ws_route); app.router.add_get('/health',health); app.router.add_get('/api/wallet/{action}',wallet_api); app.router.add_post('/api/wallet/{action}',wallet_api); app.router.add_get('/{name}',asset)
+    app.router.add_get('/',index); app.router.add_get('/ws',ws_route); app.router.add_get('/health',health); app.router.add_get('/api/wallet/{action}',wallet_api); app.router.add_post('/api/wallet/{action}',wallet_api); app.router.add_post('/api/stripe/test-webhook',stripe_test_webhook); app.router.add_get('/{name}',asset)
     return app
 
 if __name__=='__main__': web.run_app(make_app(),host=os.getenv('HOST','127.0.0.1'),port=int(os.getenv('PORT','8080')),access_log=None)
