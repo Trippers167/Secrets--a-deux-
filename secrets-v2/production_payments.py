@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 import stripe
 import jwt
 from wallet import WalletError
-from production_ledger import uid, checkout_url
+from production_ledger import uid, checkout_url, CHECKOUT_LIFETIME_SECONDS, START_RETRY_WINDOW_SECONDS
 
 def as_dict(x):return x if isinstance(x,dict) else x.to_dict()
 
@@ -44,7 +44,14 @@ class LiveStripe:
     def start(self,store,owner,bundle,key):
         order=store.prepare(owner,bundle,key)
         if order["state"]!="pending":raise WalletError("order_closed",409)
+        age=time.time()-order["created_at"].timestamp()
+        if age>=CHECKOUT_LIFETIME_SECONDS:raise WalletError("payment_recovery_required",409)
         if order["checkout_url"]:return {"checkout_url":checkout_url(order["checkout_url"])}
+        # A crash may have happened after Stripe created a session. Reuse the
+        # original idempotency key only within the safe creation window, NEVER
+        # mint a new key or assume that an absent local session means no charge.
+        if order["session_id"] or age>=START_RETRY_WINDOW_SECONDS:
+            raise WalletError("payment_recovery_required",409)
         oid=str(order["id"])
         s=as_dict(self.client.v1.checkout.sessions.create({
             "mode":"payment","client_reference_id":oid,"integration_identifier":"secretsadeux-live-kjwvnmzt",
@@ -53,7 +60,7 @@ class LiveStripe:
             "metadata":{"sad_order":oid,"environment":"production"},
             "payment_intent_data":{"metadata":{"sad_order":oid,"environment":"production"}},
             "success_url":self.origin+"/?payment=returned","cancel_url":self.origin+"/?payment=cancelled",
-            "expires_at":int(order["created_at"].timestamp())+60*60
+            "expires_at":int(order["created_at"].timestamp())+CHECKOUT_LIFETIME_SECONDS
         },options={"idempotency_key":"sad-live-"+oid}))
         sid=s.get("id")
         if s.get("livemode") is not True or not isinstance(sid,str) or not sid.startswith("cs_live_"):
@@ -80,7 +87,8 @@ class LiveStripe:
         if meta.get("sad_order")!=oid or meta.get("environment")!="production" or not isinstance(sid,str) or not sid.startswith("cs_live_"):
             raise WalletError("invalid_checkout_order",400)
         if kind in ("checkout.session.expired","checkout.session.async_payment_failed"):
-            store.close_order(oid,sid,eid,kind,"expired" if kind.endswith("expired") else "failed")
+            if obj.get("payment_status")!="unpaid":raise WalletError("invalid_terminal_payment_status",409)
+            store.close_order(oid,sid,obj.get("amount_total"),obj.get("currency"),eid,kind,"expired" if kind.endswith("expired") else "failed")
             return {"closed":True}
         if obj.get("payment_status")!="paid":return {"ignored":True}
         return store.fulfill(oid,sid,obj.get("payment_intent"),obj.get("amount_total"),obj.get("currency"),eid,kind)

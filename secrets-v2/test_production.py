@@ -126,6 +126,49 @@ class LedgerSecurity(Fixtures,unittest.TestCase):
         with self.assertRaisesRegex(WalletError,"daily_limit"):
             self.ledger.prepare(self.user,"70","purchase-ci-key-400")
 
+    def test_signed_payment_recovers_missing_session_and_no_duplicate_credit(self):
+        self.consent()
+        row=self.ledger.prepare(self.user,"50","purchase-ci-key-lost-001")
+        oid=str(row["id"]);sid="cs_live_"+uuid.uuid4().hex;pi="pi_"+uuid.uuid4().hex
+        e=self.event(oid,sid,pi)
+        with self.assertRaisesRegex(WalletError,"payment_amount_mismatch"):
+            self.signed({**e,"amount_total":199})
+        self.assertIsNone(self.ledger.prepare(self.user,"50","purchase-ci-key-lost-001")["session_id"])
+        self.assertTrue(self.signed(e)["credited"])
+        self.assertEqual(self.ledger.status(self.user)["balance"],50)
+        self.assertTrue(self.signed(e)["duplicate"])
+        self.assertEqual(len(self.ledger.status(self.user)["history"]),1)
+        with self.assertRaisesRegex(WalletError,"session_conflict"):
+            self.signed({**e,"id":"cs_live_"+uuid.uuid4().hex})
+        self.assertEqual(self.ledger.status(self.other)["balance"],0)
+
+    def test_lost_session_expiry_recovers_pending_without_credit(self):
+        self.consent()
+        row=self.ledger.prepare(self.user,"50","purchase-ci-key-lost-002")
+        oid=str(row["id"]);sid="cs_live_"+uuid.uuid4().hex;pi="pi_"+uuid.uuid4().hex
+        e=self.event(oid,sid,pi)
+        with self.assertRaisesRegex(WalletError,"invalid_terminal_payment_status"):
+            self.signed(e,"checkout.session.expired")
+        with self.assertRaisesRegex(WalletError,"payment_amount_mismatch"):
+            self.signed({**e,"amount_total":199,"payment_status":"unpaid"},"checkout.session.expired")
+        self.assertIsNone(self.ledger.status(self.user)["pending_order"]["checkout_url"])
+        self.assertTrue(self.signed({**e,"payment_status":"unpaid"},"checkout.session.expired")["closed"])
+        self.assertIsNone(self.ledger.status(self.user)["pending_order"])
+        self.assertEqual(self.ledger.status(self.user)["balance"],0)
+        self.assertNotEqual(str(self.ledger.prepare(self.user,"20","purchase-ci-key-after-expire")["id"]),oid)
+
+    def test_stale_creation_does_not_create_second_checkout(self):
+        self.consent()
+        row=self.ledger.prepare(self.user,"50","purchase-ci-key-stale-001")
+        self.ledger.db.execute("UPDATE live_wallet.orders SET created_at=now()-interval '26 minutes' WHERE id=?",(str(row["id"]),))
+        with self.assertRaisesRegex(WalletError,"payment_recovery_required"):
+            self.stripe.start(self.ledger,self.user,"50","purchase-ci-key-stale-001")
+        self.assertEqual(self.factory.calls,0)
+        self.assertTrue(self.ledger.status(self.user)["pending_order"]["recovery_required"])
+        with self.assertRaisesRegex(WalletError,"payment_pending"):
+            self.ledger.prepare(self.user,"20","purchase-ci-key-stale-002")
+        self.assertEqual(self.ledger.status(self.user)["balance"],0)
+
     def test_expiry_releases_pending_order_but_never_mints(self):
         oid,sid,_=self.order()
         obj=self.event(oid,sid,"pi_"+uuid.uuid4().hex,payment_status="unpaid")

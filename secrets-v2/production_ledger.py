@@ -9,6 +9,8 @@ from wallet import PostgresAdapter, WalletError, TOPUPS, PRODUCTS, KEY_RE, MAX_B
 
 TERMS_VERSION = "2027-01-v1"
 DAILY_LIMIT_CENTS = 2500  # explicit consumer-protection ceiling per account/day
+CHECKOUT_LIFETIME_SECONDS = 3600
+START_RETRY_WINDOW_SECONDS = 25 * 60  # Stripe requires expiry at least 30 minutes ahead
 
 def uid(value):
     try: return str(uuid.UUID(str(value)))
@@ -100,9 +102,12 @@ class LiveLedger:
         account=self.account(owner); owned=self.owned(owner)
         ledger=[dict(r) for r in self.db.execute("SELECT kind,product,delta,balance_after,created_at FROM live_wallet.ledger WHERE user_id=? ORDER BY created_at DESC LIMIT 50",(uid(owner),))]
         for row in ledger:row["created_at"]=row["created_at"].isoformat()
-        pending=self.db.execute("SELECT bundle,request_id,checkout_url FROM live_wallet.orders WHERE user_id=? AND state='pending'",(uid(owner),)).fetchone()
+        pending=self.db.execute("""SELECT bundle,request_id,checkout_url,
+          (created_at<=now()-interval '1 hour' OR (session_id IS NULL AND created_at<=now()-interval '25 minutes')) AS recovery_required
+          FROM live_wallet.orders WHERE user_id=? AND state='pending'""",(uid(owner),)).fetchone()
         pending=dict(pending) if pending and not account["frozen"] else None
-        if pending and pending["checkout_url"]:pending["checkout_url"]=checkout_url(pending["checkout_url"])
+        if pending and pending["recovery_required"]:pending["checkout_url"]=None
+        elif pending and pending["checkout_url"]:pending["checkout_url"]=checkout_url(pending["checkout_url"])
         return {"balance":account["balance"],"frozen":account["frozen"],"owned":sorted(owned),"prices":prices(owned),"pending_order":pending,
                 "terms_version":TERMS_VERSION,"consented":account["terms_version"]==TERMS_VERSION and bool(account["adult_confirmed_at"]),
                 "topups":{k:{"coins":v[0],"cad_cents":v[1]} for k,v in TOPUPS.items()},"history":ledger}
@@ -155,6 +160,20 @@ class LiveLedger:
         self.db.execute("UPDATE live_wallet.accounts SET balance=? WHERE user_id=?",(balance,uid(owner)))
         self.db.execute("INSERT INTO live_wallet.ledger(user_id,request_id,kind,product,delta,balance_after) VALUES(?,?,?,?,?,?)",(uid(owner),key,kind,product,delta,balance))
 
+    def _bind_signed_session(self,order,session_id,amount,currency):
+        # This helper is used only AFTER signature, mode, metadata and event-type
+        # validation, inside a locked transaction. A signed provider event can
+        # repair a lost response between Stripe and the database.
+        if not isinstance(session_id,str) or not re.fullmatch(r"cs_live_[A-Za-z0-9_]{5,240}",session_id):
+            raise WalletError("incorrect_payment_environment",400)
+        if type(amount) is not int or amount!=order["amount_cents"] or currency!=order["currency"]:
+            raise WalletError("payment_amount_mismatch",409)
+        if order["session_id"] and order["session_id"]!=session_id:
+            raise WalletError("session_conflict",409)
+        if not order["session_id"]:
+            if order["state"]!="pending":raise WalletError("order_closed",409)
+            self.db.execute("UPDATE live_wallet.orders SET session_id=? WHERE id=?",(session_id,str(order["id"])))
+
     def fulfill(self,order_id,session_id,payment_id,amount,currency,event_id,kind):
         oid=uid(order_id)
         with self.db.transaction():
@@ -164,9 +183,7 @@ class LiveLedger:
             owner=str(order["user_id"])
             account=self.account(owner,True)
             order=self.db.execute("SELECT * FROM live_wallet.orders WHERE id=? FOR UPDATE",(oid,)).fetchone()
-            if not order["session_id"]:raise WalletError("session_not_recorded",503)
-            if order["session_id"]!=session_id or not session_id.startswith("cs_live_"):raise WalletError("session_conflict",409)
-            if type(amount) is not int or amount!=order["amount_cents"] or currency!=order["currency"]:raise WalletError("payment_amount_mismatch",409)
+            self._bind_signed_session(order,session_id,amount,currency)
             if order["payment_intent_id"] and order["payment_intent_id"]!=payment_id:raise WalletError("payment_conflict",409)
             if not self._event(event_id,kind):return {"credited":False,"duplicate":True}
             if order["state"]=="paid":return {"credited":False,"duplicate":True}
@@ -179,7 +196,7 @@ class LiveLedger:
             self.db.execute("UPDATE live_wallet.orders SET state='paid',payment_intent_id=?,paid_at=now() WHERE id=?",(payment_id,oid))
             return {"credited":True}
 
-    def close_order(self,order_id,session_id,event_id,kind,state):
+    def close_order(self,order_id,session_id,amount,currency,event_id,kind,state):
         if state not in ("expired","failed"):raise ValueError("invalid terminal state")
         oid=uid(order_id)
         with self.db.transaction():
@@ -187,8 +204,7 @@ class LiveLedger:
             if not order:raise WalletError("unknown_order",404)
             self.account(str(order["user_id"]),True)
             order=self.db.execute("SELECT * FROM live_wallet.orders WHERE id=? FOR UPDATE",(oid,)).fetchone()
-            if not order["session_id"]:raise WalletError("session_not_recorded",503)
-            if order["session_id"]!=session_id:raise WalletError("session_conflict",409)
+            self._bind_signed_session(order,session_id,amount,currency)
             if self._event(event_id,kind) and order["state"]=="pending":
                 self.db.execute("UPDATE live_wallet.orders SET state=? WHERE id=?",(state,oid))
 

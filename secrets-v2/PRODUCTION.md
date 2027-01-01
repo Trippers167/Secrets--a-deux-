@@ -13,7 +13,8 @@
 - Les comptes sont rattachés au sujet du JWT Neon Auth (clé publique EdDSA, émetteur, expiration, audience si applicable, courriel vérifié et compte actif), pas à un numéro fourni par le client.
 - Achat réservé aux adultes qui acceptent la version des conditions. La confirmation doit montrer le prix en dollars, le nombre de coins et fournir une annulation simple. Pas de relance incitant les mineurs à payer.
 - Plafond provisoire de 25 CAD sur 24 h et de 1 000 coins, une recharge en attente à la fois. Aucun renouvellement automatique ni transfert.
-- Crédit uniquement après webhook Stripe signé, mode réel, montant/devise et session attendus, paiement réellement payé. Le retour navigateur ne peut pas créer de coins. Paiements en double idempotents. Aucun endpoint de crédits gratuits.
+- Crédit uniquement après webhook Stripe signé, mode réel, montant/devise et commande attendus, paiement réellement payé. Si le serveur perd la réponse de création de session, un webhook valide peut rattacher la session une seule fois; une session différente est refusée. Le retour navigateur ne peut pas créer de coins. Paiements en double idempotents. Aucun endpoint de crédits gratuits.
+- En cas de réponse de création perdue, la même clé d’idempotence peut être réutilisée pendant 25 minutes. Après ce délai, une commande non rattachée reste bloquée en attente de vérification ; jamais de seconde recharge automatique. Une session expirée ou échouée valablement signée libère la commande sans crédit. Ne jamais déduire de l’absence d’une session locale que Stripe n’a pas créé de paiement.
 - Un remboursement (même partiel) ou un litige déclenche une mise en examen et gèle les dépenses et accès premium du compte; audit conservé. Un événement de risque arrivé avant le paiement doit bloquer son crédit. Le traitement de résolution des litiges et des remboursements doit être validé par le propriétaire; ne pas promettre de remboursement automatique.
 - Le registre de paiements/achats est transactionnel. Ne jamais modifier les soldes manuellement. Tâches de réconciliation, alertes de webhook en échec et restauration de sauvegarde doivent être mises en place avant lancement.
 
@@ -28,3 +29,10 @@
 
 ## État de cette branche
 Le socle de registre, l'identité vérifiable et le module API sont isolés; tests de sécurité sur PostgreSQL local avec événements signés fictifs. L’interface de production par code courriel est intégrée et son build doit être vérifié en CI; les tests de connexion avec un vrai fournisseur SMTP, l’hébergement de production, les procédures de réconciliation et le feu vert de conformité restent à valider. Aucun encaissement réel ni clé réelle n'est activé par cette branche.
+
+## Procédure de reprise (lecture seule et intervention confirmée)
+1. Exécuter `live_wallet_audit.sql` sur la branche isolée. Contrôler notamment les sessions non rattachées, commandes en revue, différences de soldes et crédits sans commande. Aucun courriel ou secret dans le rapport.
+2. Vérifier Stripe Workbench / événements du compte réel et filtrer par identifiant de commande (`sad_order` dans les métadonnées). Retrouver la session et le PaymentIntent, vérifier mode réel, montant, devise et statut exacts. Ne jamais créer un nouveau paiement pour corriger une commande existante.
+3. Si l’événement existe mais n’a pas été reçu, demander sa retransmission via Workbench vers la destination officielle signée. Ne pas modifier la signature ou générer un événement factice. Le registre est idempotent.
+4. Si aucune session n’existe et que l’on ne peut établir avec certitude qu’aucun paiement n’est possible, conserver le blocage et résoudre manuellement. Aucune suppression de registre ni crédit manuel. En cas de doute ou de remboursement, contacter le propriétaire et vérifier le statut final dans Stripe.
+5. Prévoir une alerte opérationnelle avant lancement pour tout écart ou commande durablement bloquée. Mesurer les délais de livraison et tester la reprise dans un bac à sable séparé.
