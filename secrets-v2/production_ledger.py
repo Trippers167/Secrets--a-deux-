@@ -45,6 +45,15 @@ class LiveLedger:
             marker=self.db.execute("SELECT environment FROM live_wallet.release_marker WHERE id=true").fetchone()
             if not marker or marker["environment"]!=("local-ci" if local_ci else "production"):
                 raise ValueError("Wrong database release marker")
+            if not local_ci:
+                role=self.db.execute("""SELECT current_user AS actor,
+                  has_table_privilege(current_user,'live_wallet.ledger','INSERT') AS append_ledger,
+                  has_table_privilege(current_user,'live_wallet.ledger','UPDATE') AS rewrite_ledger,
+                  has_table_privilege(current_user,'live_wallet.ledger','DELETE') AS delete_ledger,
+                  has_table_privilege(current_user,'public.wallets','SELECT') AS read_demo,
+                  has_column_privilege(current_user,'neon_auth."user"','email','SELECT') AS read_email""").fetchone()
+                if role["actor"]!="sad_live_runtime" or not role["append_ledger"] or any(role[x] for x in ("rewrite_ledger","delete_ledger","read_demo","read_email")):
+                    raise ValueError("Production requires the least-privilege runtime role")
         except BaseException:
             self.db.close()
             raise

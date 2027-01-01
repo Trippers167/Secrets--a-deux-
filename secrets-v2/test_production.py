@@ -117,6 +117,15 @@ class LedgerSecurity(Fixtures,unittest.TestCase):
         self.assertEqual(self.ledger.status(self.user)["balance"],50)
         with self.assertRaisesRegex(WalletError,"account_review"):self.ledger.prepare(self.user,"20","purchase-ci-key-002")
 
+    def test_daily_spend_cap(self):
+        for i in range(3):
+            oid,sid,_=self.order("70","purchase-ci-key-"+str(100+i))
+            pi="pi_"+uuid.uuid4().hex
+            self.assertTrue(self.signed(self.event(oid,sid,pi,amount=699))["credited"])
+        self.assertEqual(self.ledger.status(self.user)["balance"],210)
+        with self.assertRaisesRegex(WalletError,"daily_limit"):
+            self.ledger.prepare(self.user,"70","purchase-ci-key-400")
+
     def test_expiry_releases_pending_order_but_never_mints(self):
         oid,sid,_=self.order()
         obj=self.event(oid,sid,"pi_"+uuid.uuid4().hex,payment_status="unpaid")

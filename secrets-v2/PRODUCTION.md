@@ -4,7 +4,7 @@
 - La branche publique de validation `v2-complicite` reste en mode démo/sandbox.
 - `release-security` contient les contrôles de production. Ne pas déployer ce code de paiement sur le service de test.
 - La base réelle doit avoir la marque `live_wallet.release_marker = production`. Les historiques, soldes et clés de récupération démo ne sont jamais migrés. L'API démo ne doit pas être montée avec l'API réelle.
-- Le serveur réel exige une nouvelle origine HTTPS et une base PostgreSQL isolée avec TLS vérifié.
+- Le serveur réel exige une nouvelle origine HTTPS, une base PostgreSQL isolée avec TLS vérifié, et le rôle `sad_live_runtime` à privilèges réduits (`live_wallet_role.sql`). Vérifier que les mots de passe des rôles d'administration des branches sont distincts avant la mise en service. Le rôle applicatif reste NOLOGIN jusqu'à la remise sécurisée de ses propres identifiants. Il ne peut ni modifier ni supprimer le registre des mouvements, ni consulter les adresses courriel ou les comptes démo.
 - Clé Stripe serveur restreinte `rk_live_` et signature webhook réelle `whsec_`, jamais dans le dépôt ni dans le navigateur. Les clés test ne peuvent pas ouvrir le mode réel.
 - Variables documentées dans `production_payments.validate_release`. Le marqueur de validation n'est pas une preuve : ne définir `LIVE_RELEASE_APPROVED=1` qu'après toutes les vérifications ci-dessous. `LIVE_NEW_SALES=0` pause les nouvelles ventes sans couper les webhooks ou les soldes.
 

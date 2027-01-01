@@ -75,8 +75,13 @@ class ProductionGateway:
         except Exception:return reply({"error":"webhook_unavailable"},503)
 
     def mount(self,app):
-        if any(r.resource.canonical.startswith("/api/wallet") or r.resource.canonical.startswith("/api/stripe/test") for r in app.router.routes()):
-            raise ValueError("Cannot mount live API alongside demo API")
+        def check_routes():
+            if any(r.resource.canonical.startswith("/api/wallet") or r.resource.canonical.startswith("/api/stripe/test") for r in app.router.routes()):
+                raise ValueError("Cannot mount live API alongside demo API")
+        check_routes()
+        async def on_startup(_app):
+            check_routes()
+        app.on_startup.append(on_startup)
         app.router.add_get("/api/live-wallet/{action}",self.api)
         app.router.add_post("/api/live-wallet/{action}",self.api)
         app.router.add_post("/api/stripe/live-webhook",self.webhook)
