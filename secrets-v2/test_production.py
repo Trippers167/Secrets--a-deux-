@@ -327,3 +327,75 @@ class StagingServerTest(AioHTTPTestCase):
         self.assertFalse(j["payments_live"]);self.assertFalse(j["stripe_test"]);self.assertFalse(j["wallet_demo"])
         for path in ("/api/stripe/live-webhook","/api/stripe/test-webhook","/api/stripe/staging-webhook","/api/wallet/test-credit"):
             r=await self.client.post(path,json={});self.assertEqual(r.status,404)
+
+class OwnerAdminAccess(AioHTTPTestCase):
+    async def get_application(self):
+        from owner_admin import OwnerAdmin
+        self.owner=str(uuid.uuid4());self.player=str(uuid.uuid4());self.revoked=str(uuid.uuid4())
+        self.freeze_calls=[];self.overview_calls=[]
+        class Identity:
+            def verify(inner,token):
+                mapping={"owner":self.owner,"player":self.player,"revoked":self.revoked}
+                if token not in mapping:raise WalletError("wallet_unauthorized",401)
+                return mapping[token]
+        ledger=SimpleNamespace(db=None,verified_user=lambda x:x!=self.revoked)
+        gateway=ProductionGateway(ledger,Identity(),None,"https://sad-staging.example.test",False,mode="staging")
+        self.admin=OwnerAdmin(gateway,self.owner,"https://auth.example.test/neondb/auth")
+        self.admin.overview=lambda page:(self.overview_calls.append(page) or {"mode":"staging","page":page})
+        self.admin.freeze=lambda target,reason:(self.freeze_calls.append((target,reason)) or {"frozen":True})
+        app=web.Application(client_max_size=4096);self.admin.mount(app);return app
+    async def test_owner_only_and_no_data_in_shell(self):
+        r=await self.client.get("/admin");self.assertEqual(r.status,200)
+        page=await r.text();self.assertNotIn(self.owner,page);self.assertIn("Connexion propriétaire",page)
+        for token in ("", "invalid","player","revoked"):
+            r=await self.client.get("/api/admin/overview",headers={"Authorization":"Bearer "+token})
+            self.assertEqual(r.status,403)
+            self.assertEqual((await r.json())["error"],"admin_denied")
+        self.assertEqual(self.overview_calls,[])
+        r=await self.client.get("/api/admin/overview?page=2",headers={"Authorization":"Bearer owner"})
+        self.assertEqual(r.status,200);self.assertEqual(self.overview_calls,[2])
+        self.assertEqual(r.headers["Cache-Control"],"no-store")
+        for q in ("-1","1001","abc","9%20OR%201"):
+            r=await self.client.get("/api/admin/overview?page="+q,headers={"Authorization":"Bearer owner"})
+            self.assertEqual(r.status,400)
+    async def test_freeze_protected_by_owner_origin_and_confirmation(self):
+        body={"target":self.player,"reason":"security_review","confirm":True}
+        origin="https://sad-staging.example.test"
+        for token in ("invalid","player"):
+            r=await self.client.post("/api/admin/freeze",json=body,headers={"Authorization":"Bearer "+token,"Origin":origin})
+            self.assertEqual(r.status,403)
+        h={"Authorization":"Bearer owner","Origin":origin}
+        r=await self.client.post("/api/admin/freeze",json=body,headers={**h,"Origin":"https://evil.example"});self.assertEqual(r.status,403)
+        r=await self.client.post("/api/admin/freeze",json={**body,"confirm":False},headers=h);self.assertEqual(r.status,400)
+        self.assertEqual(self.freeze_calls,[])
+        r=await self.client.post("/api/admin/freeze",json=body,headers=h);self.assertEqual(r.status,200)
+        self.assertEqual(self.freeze_calls,[(self.player,"security_review")])
+        for path in ("/api/admin/unfreeze","/api/admin/credit","/api/admin/refund"):
+            r=await self.client.post(path,json=body,headers=h);self.assertEqual(r.status,404)
+
+@unittest.skipUnless(safe_ci(),"isolated Postgres CI required")
+class OwnerAdminDatabase(Fixtures,unittest.TestCase):
+    def setUp(self):
+        from pathlib import Path
+        from owner_admin import OwnerAdmin
+        self.fixture()
+        self.ledger.db.executescript((Path(__file__).parent/"owner_admin_schema.sql").read_text())
+        gateway=ProductionGateway(self.ledger,None,self.stripe,"https://release.example.test",False)
+        self.admin=OwnerAdmin(gateway,self.user,"https://auth.example.test/neondb/auth")
+    def tearDown(self):self.clean()
+    def test_freeze_atomic_idempotent_and_audited(self):
+        with self.assertRaisesRegex(WalletError,"cannot_freeze_owner"):
+            self.admin.freeze(self.user,"security_review")
+        with self.assertRaisesRegex(WalletError,"invalid_reason"):
+            self.admin.freeze(self.other,"invalid")
+        self.assertTrue(self.admin.freeze(self.other,"security_review")["changed"])
+        self.assertFalse(self.admin.freeze(self.other,"security_review")["changed"])
+        audit=self.ledger.db.execute("SELECT count(*) AS n FROM live_wallet.admin_audit WHERE target_user_id=?",(self.other,)).fetchone()
+        self.assertEqual(audit["n"],1)
+        self.assertTrue(self.ledger.status(self.other)["frozen"])
+        self.assertEqual(self.ledger.status(self.other)["balance"],0)
+        self.assertFalse(self.ledger.status(self.user)["frozen"])
+        overview=self.admin.overview(0)
+        self.assertGreaterEqual(overview["counts"]["frozen"],1)
+        self.assertIn("audits",overview)
+        self.assertNotIn("email",str(overview))
