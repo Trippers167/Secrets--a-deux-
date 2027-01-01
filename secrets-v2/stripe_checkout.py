@@ -6,6 +6,10 @@ from urllib.parse import urlparse
 from wallet import WalletError
 import re
 
+def as_dict(resource):
+    # Stripe SDK v17 resources expose to_dict(), not dict.get().
+    return resource if isinstance(resource,dict) else resource.to_dict()
+
 class StripeSandbox:
     def __init__(self,secret,webhook_secret,origin,client=None):
         if not isinstance(secret,str) or not secret.startswith(("sk_test_","rk_test_")):
@@ -33,6 +37,7 @@ class StripeSandbox:
             metadata={"sad_order":oid,"environment":"sandbox"},
             payment_intent_data={"metadata":{"sad_order":oid,"environment":"sandbox"}},
             success_url=self.origin+"/?stripe_test=returned",cancel_url=self.origin+"/?stripe_test=cancelled")
+        session=as_dict(session)
         url=session["url"];sid=session["id"]
         parsed=urlparse(url)
         if session.get("livemode") is not False or parsed.scheme!="https" or parsed.hostname!="checkout.stripe.com" or not sid.startswith("cs_test_"):
@@ -46,15 +51,16 @@ class StripeSandbox:
             if isinstance(exc,ValueError) or exc.__class__.__name__=="SignatureVerificationError":
                 raise WalletError("invalid_signature",400) from None
             raise
+        event=as_dict(event)
         if event.get("livemode") is not False:raise WalletError("incorrect_payment_environment",400)
         if event.get("type") not in ("checkout.session.completed","checkout.session.async_payment_succeeded"):
             return {"ignored":True}
-        session=event["data"]["object"]
+        session=as_dict(as_dict(event["data"])["object"])
         if session.get("livemode") is not False:raise WalletError("incorrect_payment_environment",400)
         if session.get("payment_status")!="paid":return {"ignored":True}
         if session.get("mode")!="payment":raise WalletError("invalid_checkout_mode",400)
         oid=session.get("client_reference_id")
-        meta=session.get("metadata") or {}
+        meta=as_dict(session.get("metadata") or {})
         sid=session.get("id");pi=session.get("payment_intent")
         if not isinstance(oid,str) or not re.fullmatch(r"[0-9a-f]{32}",oid) or meta.get("sad_order")!=oid or meta.get("environment")!="sandbox":
             raise WalletError("invalid_checkout_order",400)
