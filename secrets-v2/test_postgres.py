@@ -15,9 +15,12 @@ def safe_test_url():
 class SessionFactory:
     calls=0
     @classmethod
-    def create(cls,**kw):
+    def create(cls,params,options=None):
         cls.calls+=1
-        return {"livemode":False,"id":"cs_test_"+kw["client_reference_id"],"url":"https://checkout.stripe.com/c/pay/cs_test_"+kw["client_reference_id"]}
+        assert "payment_method_types" not in params
+        assert params["integration_identifier"].startswith("secretsadeux-sandbox-")
+        assert options["idempotency_key"]=="sad-sandbox-"+params["client_reference_id"]
+        return {"livemode":False,"id":"cs_test_"+params["client_reference_id"],"url":"https://checkout.stripe.com/c/pay/cs_test_"+params["client_reference_id"]}
 
 @unittest.skipUnless(safe_test_url(),"isolated Postgres service required")
 class PostgresTests(unittest.TestCase):
@@ -41,7 +44,7 @@ class PostgresTests(unittest.TestCase):
         import stripe
         from types import SimpleNamespace
         SessionFactory.calls=0
-        fake=SimpleNamespace(checkout=SimpleNamespace(Session=SessionFactory),Webhook=stripe.Webhook)
+        fake=SimpleNamespace(v1=SimpleNamespace(checkout=SimpleNamespace(sessions=SessionFactory)))
         secret="whsec_local_integration_fixture"
         adapter=StripeSandbox("sk_test_fixture",secret,"https://example.test",client=fake)
         key="checkout-fixture-0001"
