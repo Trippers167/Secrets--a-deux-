@@ -1,5 +1,6 @@
 """Secrets à Deux v2 alpha: same-origin WebSocket game, in-memory rooms."""
-import asyncio, json, os, secrets, time, unicodedata, sqlite3
+import asyncio, json, os, secrets, time, unicodedata, sqlite3, html
+from urllib.parse import urlparse
 from datetime import datetime, timezone
 from pathlib import Path
 from aiohttp import web, WSMsgType
@@ -21,6 +22,8 @@ except ImportError:
 WALLET = web.AppKey("wallet", WalletStore)
 WALLET_HITS = web.AppKey("wallet_hits", dict)
 from stripe_checkout import StripeSandbox
+from production_api import ProductionGateway
+LIVE_GATEWAY=web.AppKey('live_gateway',ProductionGateway)
 STRIPE_TEST = web.AppKey('stripe_test',StripeSandbox)
 from question_bank import MODES, PREMIUM_BANKS, pool, build_deck, clean_history, valid_lang, replacement, localize
 
@@ -109,12 +112,19 @@ async def wallet_owner(wallet,token):
 async def refresh_premium(room, wallet):
     product="couple" if room['mode']=="couple" else room['premium_variant']
     variant=room['premium_variant']
-    owners=[p.get('wallet_id') for p in room['players'].values() if p.get('wallet_id')]
+    live=isinstance(wallet,ProductionGateway)
+    snapshot=[(pid,p.get('wallet_id'),p.get('wallet_auth'),online(p)) for pid,p in room["players"].items()]
+    owners=[]
+    if live:
+        for pid,owner,auth,is_online in snapshot:
+            if is_online and owner and auth and await wallet_owner(wallet,auth)==owner:
+                owners.append(owner)
+    else:owners=[owner for _,owner,_,_ in snapshot if owner]
     try:
         unlocked=bool(wallet and room['premium_preview'] and owners and await asyncio.to_thread(
             lambda: any(wallet.owns(owner,product) for owner in owners)))
     except DB_ERRORS:unlocked=False
-    if variant!=room['premium_variant'] or owners!=[p.get('wallet_id') for p in room['players'].values() if p.get('wallet_id')]:return
+    if variant!=room['premium_variant'] or snapshot!=[(pid,p.get('wallet_id'),p.get('wallet_auth'),online(p)) for pid,p in room["players"].items()]:return
     if room.get('premium_unlocked') and not unlocked:
         room['premium_ready'].clear()
     room['premium_unlocked']=unlocked
@@ -149,7 +159,7 @@ async def broadcast(room):
 async def ws_route(request):
     allowed = (os.getenv('PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL') or f'{request.scheme}://{request.host}').rstrip('/')
     if request.headers.get('Origin') != allowed: raise web.HTTPForbidden(text='Origine non autorisée')
-    app = request.app; rooms = app[ROOMS]; wallet = app.get(WALLET)
+    app = request.app; rooms = app[ROOMS]; wallet = app.get(WALLET); live=isinstance(wallet,ProductionGateway)
     if len(app[SOCKETS]) >= MAX_SOCKETS: raise web.HTTPServiceUnavailable()
     ws = web.WebSocketResponse(heartbeat=25, max_msg_size=32768); await ws.prepare(request)
     app[SOCKETS].add(ws); room = player = None; count = 0; window = time.monotonic()
@@ -192,8 +202,10 @@ async def ws_route(request):
                         pid=obj.get('player'); cred=obj.get('token'); p=candidate['players'].get(pid) if isinstance(pid,str) else None
                         if not p or not isinstance(cred,str) or not secrets.compare_digest(p['token'],cred): await err('Session expirée. Rejoins une nouvelle partie.'); continue
                         player=pid; room=candidate; previous=p['ws']; p['ws']=ws; p['lang']=valid_lang(obj.get('lang',p['lang']))
-                        if wallet and not p.get('wallet_id'): p['wallet_id']=initial_wallet
+                        if live: p['wallet_id']=initial_wallet
+                        elif wallet and not p.get('wallet_id'): p['wallet_id']=initial_wallet
                         if previous and previous is not ws and not previous.closed: await previous.close(code=1000)
+                if live:room['players'][player]['wallet_auth']=obj.get('wallet_token') if initial_wallet else None
                 await refresh_premium(room,wallet)
                 room['active']=now
                 await send(ws,{'type':'session','room':room['code'],'player':player,'token':room['players'][player]['token']})
@@ -214,17 +226,22 @@ async def ws_route(request):
             elif kind=='start' and phase=='lobby' and player==room['host']:
                 if len(room['players'])<2 or any(not p['ws'] or p['ws'].closed for p in room['players'].values()): await err('Attends que tous les joueurs soient connectés.'); continue
                 start_match(room, daily=room.get("daily",False))
-            elif kind in ('wallet_attach','wallet_refresh') and phase in ('lobby','finished'):
+            elif kind in ('wallet_attach','wallet_refresh','wallet_detach') and (phase in ('lobby','finished') or live):
                 if not wallet:
                     await err('Portefeuille indisponible.'); continue
+                if kind=='wallet_detach':
+                    if not live:continue
+                    room['players'][player]['wallet_id']=None
+                    room['players'][player]['wallet_auth']=None
                 if kind=='wallet_attach':
                     owner=await wallet_owner(wallet,obj.get('wallet_token'))
-                    if room['phase'] not in ('lobby','finished') or room['players'].get(player,{}).get('ws') is not ws:
+                    if (room['phase'] not in ('lobby','finished') and not live) or room['players'].get(player,{}).get('ws') is not ws:
                         await err('Le salon a changé.'); continue
                     current=room['players'][player].get('wallet_id')
                     if not owner or (current and current!=owner):
                         await err('Portefeuille non reconnu pour cette session.'); continue
                     room['players'][player]['wallet_id']=owner
+                    if live:room['players'][player]['wallet_auth']=obj.get('wallet_token')
                 await refresh_premium(room,wallet)
             elif kind=='premium_variant' and phase in ('lobby','finished') and player==room['host'] and room['premium_preview'] and room['mode']=='friends':
                 variant=obj.get('variant')
@@ -241,7 +258,7 @@ async def ws_route(request):
                 if room['phase']!=phase or obj.get('game')!=room['game'] or room['players'].get(player,{}).get('ws') is not ws:
                     await err('Le salon a changé.'); continue
                 if not room['premium_unlocked']:
-                    await err('Débloque ce pack avec les coins de test avant de jouer.'); continue
+                    await err('Débloque ce pack avant de jouer.'); continue
                 if obj.get('variant')!=room['premium_variant'] or type(obj.get('ready')) is not bool:
                     await err('Le pack a changé. Confirme à nouveau.'); continue
                 if obj['ready']:
@@ -275,6 +292,11 @@ async def ws_route(request):
             elif kind=='skip' and phase in ('answer','guess') and player==pair(room)[0 if phase=='answer' else 1]:
                 room['skipped']+=1;room['result']={'skipped':True}; room['secret']=None; room['phase']='reveal'
             elif kind=='next' and phase=='reveal' and player==room['host']:
+                if live and room.get('premium'):
+                    await refresh_premium(room,wallet)
+                    if not room.get('premium_unlocked'):
+                        room['phase']='finished';room['secret']=room['result']=None
+                        await broadcast(room);continue
                 room['round']+=1; room['secret']=None; room['result']=None
                 room['phase']='finished' if room['round']>=len(room['questions']) else 'answer'
                 if room['phase']=='answer': mark_seen(room,room['questions'][room['round']]['id'])
@@ -290,15 +312,34 @@ async def ws_route(request):
 async def security(request, handler):
     response=await handler(request)
     if not isinstance(response,web.WebSocketResponse):
-        response.headers.update({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' ws: wss:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"})
+        auth_origin=""
+        if LIVE_GATEWAY in request.app:
+            a=urlparse(os.environ["LIVE_AUTH_BASE_URL"]);auth_origin=a.scheme+"://"+a.netloc
+        connect="connect-src 'self' ws: wss:"+((" "+auth_origin) if auth_origin else "")
+        frame=("; frame-src "+auth_origin) if auth_origin else ""
+        response.headers.update({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "+connect+frame+"; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"})
     return response
 
-async def index(request): return web.FileResponse(BASE/'static'/'index.html')
+async def index(request):
+    if LIVE_GATEWAY not in request.app:return web.FileResponse(BASE/'static'/'index.html')
+    page=(BASE/'static'/'index.html').read_text()
+    wallet=(BASE/'wallet_live.html').read_text()
+    for marker,key in (("__TERMS__","LIVE_TERMS_URL"),("__PRIVACY__","LIVE_PRIVACY_URL"),("__SUPPORT__","LIVE_SUPPORT_EMAIL")):
+        wallet=wallet.replace(marker,html.escape(os.environ[key],quote=True))
+    start=page.index('<dialog id="walletDialog"');end=page.index('<dialog id="settingsDialog"')
+    page=page[:start]+wallet+page[end:]
+    meta='<meta name="sad-auth-url" content="'+html.escape(os.environ["LIVE_AUTH_BASE_URL"],quote=True)+'">'
+    page=page.replace('<html lang="fr">','<html lang="fr" data-wallet-mode="production">').replace('</head>',meta+'</head>').replace('src="/wallet.js"','src="/wallet-live.js"')
+    return web.Response(text=page,content_type='text/html')
 async def asset(request):
     name=request.match_info['name']
+    if name=='wallet-live.js' and LIVE_GATEWAY in request.app:return web.FileResponse(BASE/'static'/'wallet-live.js')
+    if name=='wallet.js' and LIVE_GATEWAY in request.app:raise web.HTTPNotFound()
     if name not in ('app.js','style.css','sound.js','logo.svg','heart.webp','heart-icon.png','circulation.json','circulation.js','heart-atlas.js','heart-cutaway.svg','wallet.js'): raise web.HTTPNotFound()
     return web.FileResponse(BASE/'static'/name)
-async def health(request): return web.json_response({'ok':True,'version':'2.10-wallet-recovery-beta','premium_preview':request.app[PREMIUM_PREVIEW],'wallet_demo':WALLET in request.app,'wallet_storage':'postgres' if request.app.get(WALLET) and request.app[WALLET].postgres else 'temporary','stripe_test':STRIPE_TEST in request.app,'payments_live':False})
+async def health(request):
+    gate=request.app.get(LIVE_GATEWAY)
+    return web.json_response({'ok':True,'version':'2.11-release-security','premium_preview':request.app[PREMIUM_PREVIEW],'wallet_demo':WALLET in request.app and gate is None,'wallet_storage':'postgres' if request.app.get(WALLET) and request.app[WALLET].postgres else 'temporary','stripe_test':STRIPE_TEST in request.app,'payments_live':bool(gate and gate.new_sales)})
 
 def wallet_status_response(app,data):
     return {**data,"stripe_test":STRIPE_TEST in app,"wallet_storage":"postgres" if app[WALLET].postgres else "temporary"}
@@ -403,8 +444,17 @@ def make_app(premium_preview=None, wallet_path=None):
         # Any other deployment defaults to locked, never to fake payment success.
         flag=os.getenv('PREMIUM_PREVIEW')
         premium_preview=flag=='1' if flag is not None else os.getenv('RENDER_EXTERNAL_URL','').rstrip('/')=='https://secrets-a-deux-v2-test.onrender.com'
-    app[PREMIUM_PREVIEW]=bool(premium_preview)
-    if premium_preview:
+    production=os.getenv("APP_ENV")=="production"
+    if production:
+        if premium_preview or wallet_path is not None:raise ValueError("Demo configuration forbidden on release service")
+        if not (BASE/'static'/'wallet-live.js').is_file():raise ValueError("Build the production wallet UI first")
+        gateway=ProductionGateway.from_environment(os.environ)
+        app[LIVE_GATEWAY]=gateway;app[WALLET]=gateway
+        app.cleanup_ctx.append(wallet_cleanup)
+        app[PREMIUM_PREVIEW]=True
+        gateway.mount(app)
+    else:app[PREMIUM_PREVIEW]=bool(premium_preview)
+    if premium_preview and not production:
         # These are test coins only. The free Render filesystem can be erased.
         path=wallet_path or os.getenv("WALLET_DB_PATH") or ("/tmp/secrets-a-deux-demo-wallet.sqlite3" if os.getenv("RENDER_EXTERNAL_URL") else ":memory:")
         app[WALLET]=WalletStore(path,database_url=os.getenv("WALLET_DATABASE_URL") if wallet_path is None else None)
@@ -415,7 +465,10 @@ def make_app(premium_preview=None, wallet_path=None):
             origin=os.getenv("PUBLIC_ORIGIN") or os.getenv("RENDER_EXTERNAL_URL") or ""
             app[STRIPE_TEST]=StripeSandbox(os.environ["STRIPE_TEST_SECRET_KEY"],os.environ["STRIPE_TEST_WEBHOOK_SECRET"],origin)
     app[ROOMS]={}; app[SOCKETS]=set(); app.on_shutdown.append(shutdown); app.cleanup_ctx.append(cleanup_rooms)
-    app.router.add_get('/',index); app.router.add_get('/ws',ws_route); app.router.add_get('/health',health); app.router.add_get('/api/wallet/{action}',wallet_api); app.router.add_post('/api/wallet/{action}',wallet_api); app.router.add_post('/api/stripe/test-webhook',stripe_test_webhook); app.router.add_get('/{name}',asset)
+    app.router.add_get('/',index); app.router.add_get('/ws',ws_route); app.router.add_get('/health',health)
+    if not production:
+        app.router.add_get('/api/wallet/{action}',wallet_api); app.router.add_post('/api/wallet/{action}',wallet_api); app.router.add_post('/api/stripe/test-webhook',stripe_test_webhook)
+    app.router.add_get('/{name}',asset)
     return app
 
 if __name__=='__main__': web.run_app(make_app(),host=os.getenv('HOST','127.0.0.1'),port=int(os.getenv('PORT','8080')),access_log=None)

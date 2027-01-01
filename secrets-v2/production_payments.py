@@ -93,8 +93,14 @@ def validate_release(environment):
     if environment.get("APP_ENV")!="production":raise ValueError("Production mode not selected")
     if any(environment.get(k) for k in ("WALLET_DATABASE_URL","WALLET_DB_PATH","STRIPE_TEST_SECRET_KEY","STRIPE_TEST_WEBHOOK_SECRET")) or environment.get("PREMIUM_PREVIEW")=="1" or environment.get("STRIPE_SANDBOX_ENABLED")=="1":
         raise ValueError("Demo configuration forbidden in production")
-    for key in ("LIVE_DATABASE_URL","LIVE_AUTH_BASE_URL","LIVE_AUTH_JWKS_URL","LIVE_AUTH_AUDIENCE","STRIPE_LIVE_SECRET_KEY","STRIPE_LIVE_WEBHOOK_SECRET","PUBLIC_ORIGIN"):
+    for key in ("LIVE_DATABASE_URL","LIVE_AUTH_BASE_URL","LIVE_AUTH_JWKS_URL","LIVE_AUTH_AUDIENCE","STRIPE_LIVE_SECRET_KEY","STRIPE_LIVE_WEBHOOK_SECRET","PUBLIC_ORIGIN","LIVE_TERMS_URL","LIVE_PRIVACY_URL","LIVE_SUPPORT_EMAIL"):
         if not environment.get(key):raise ValueError("Missing release configuration: "+key)
+    for name in ("LIVE_TERMS_URL","LIVE_PRIVACY_URL"):
+        link=urlparse(environment[name])
+        if link.scheme!="https" or not link.hostname or link.username or link.password:
+            raise ValueError("Public HTTPS legal document URL required")
+    if not re.fullmatch(r"[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+",environment["LIVE_SUPPORT_EMAIL"]):
+        raise ValueError("A support email is required")
     # The operational sign-off is distinct from the pause switch.
     if environment.get("LIVE_RELEASE_APPROVED")!="1":raise ValueError("Operational release approval missing")
     return environment.get("LIVE_NEW_SALES")=="1"

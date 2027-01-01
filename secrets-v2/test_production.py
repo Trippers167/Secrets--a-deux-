@@ -188,3 +188,30 @@ class LiveAPITest(Fixtures,AioHTTPTestCase):
         r=await self.client.post("/api/live-wallet/test-credit",json={"bundle":"20"},headers=auth);self.assertEqual(r.status,404)
         r=await self.client.post("/api/wallet/test-credit",json={"bundle":"20"},headers=auth);self.assertEqual(r.status,404)
         self.assertEqual(self.factory.calls,0)
+
+class LiveReleaseServerTest(AioHTTPTestCase):
+    async def get_application(self):
+        from unittest.mock import patch
+        import server
+        opts={"APP_ENV":"production","PUBLIC_ORIGIN":"https://release.example.test","LIVE_AUTH_BASE_URL":"https://auth.example.test/neondb/auth",
+              "LIVE_TERMS_URL":"https://release.example.test/terms","LIVE_PRIVACY_URL":"https://release.example.test/privacy","LIVE_SUPPORT_EMAIL":"support@example.test"}
+        self.env=patch.dict(os.environ,opts,clear=False);self.env.start()
+        self.gateway=ProductionGateway(SimpleNamespace(close=lambda:None),None,None,opts["PUBLIC_ORIGIN"],False)
+        with patch.object(ProductionGateway,"from_environment",return_value=self.gateway):
+            return server.make_app(premium_preview=False)
+    async def asyncTearDown(self):
+        try:await super().asyncTearDown()
+        finally:self.env.stop()
+    async def test_production_home_and_no_demo_api(self):
+        r=await self.client.get("/");self.assertEqual(r.status,200);page=await r.text()
+        self.assertIn('data-wallet-mode="production"',page)
+        self.assertIn('src="/wallet-live.js"',page)
+        self.assertIn('Recevoir un code',page)
+        self.assertNotIn('Créer mon portefeuille de test',page)
+        self.assertNotIn('src="/wallet.js"',page)
+        self.assertIn("https://auth.example.test",r.headers["Content-Security-Policy"])
+        r=await self.client.get("/wallet-live.js");self.assertEqual(r.status,200)
+        r=await self.client.get("/wallet.js");self.assertEqual(r.status,404)
+        r=await self.client.get("/health");data=await r.json();self.assertFalse(data["payments_live"]);self.assertFalse(data["wallet_demo"])
+        r=await self.client.get("/api/wallet/status");self.assertEqual(r.status,404)
+        r=await self.client.post("/api/stripe/test-webhook",json={});self.assertEqual(r.status,404)

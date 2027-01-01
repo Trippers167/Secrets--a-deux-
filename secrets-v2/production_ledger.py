@@ -100,7 +100,10 @@ class LiveLedger:
         account=self.account(owner); owned=self.owned(owner)
         ledger=[dict(r) for r in self.db.execute("SELECT kind,product,delta,balance_after,created_at FROM live_wallet.ledger WHERE user_id=? ORDER BY created_at DESC LIMIT 50",(uid(owner),))]
         for row in ledger:row["created_at"]=row["created_at"].isoformat()
-        return {"balance":account["balance"],"frozen":account["frozen"],"owned":sorted(owned),"prices":prices(owned),
+        pending=self.db.execute("SELECT bundle,request_id,checkout_url FROM live_wallet.orders WHERE user_id=? AND state='pending'",(uid(owner),)).fetchone()
+        pending=dict(pending) if pending and not account["frozen"] else None
+        if pending and pending["checkout_url"]:pending["checkout_url"]=checkout_url(pending["checkout_url"])
+        return {"balance":account["balance"],"frozen":account["frozen"],"owned":sorted(owned),"prices":prices(owned),"pending_order":pending,
                 "terms_version":TERMS_VERSION,"consented":account["terms_version"]==TERMS_VERSION and bool(account["adult_confirmed_at"]),
                 "topups":{k:{"coins":v[0],"cad_cents":v[1]} for k,v in TOPUPS.items()},"history":ledger}
 

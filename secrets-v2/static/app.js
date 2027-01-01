@@ -16,6 +16,12 @@ const premiumWords={
  es:{premiumTitle:'✦ Pack Premium',premiumDesc:'27 preguntas adicionales más atrevidas por pack.',premiumPrice:'20 monedas por pack · 70 por todos los packs',premiumHomeNote:'Solo monedas de prueba. Sin pago real.',premiumBeta:'BETA',premiumVariantLabel:'Pack de amigos',premiumMixed:'Grupo mixto',premiumMen:'Entre hombres',premiumWomen:'Entre mujeres',premiumNote:'Pack desbloqueado para la sala: todos deben aceptar.',premiumNeedsCoins:'Un jugador debe desbloquear el pack con monedas de prueba.',premiumLocked:'Pago desactivado. Pack bloqueado.',premiumConsent:'Cada jugador elige libremente participar. Puedes omitir cualquier pregunta.',premiumTry:'Jugar al pack Premium',premiumCancel:'Cancelar mi participación Premium',premiumReady:'listos para Premium',premiumWait:'Se necesitan al menos dos jugadores conectados.',premiumRound:'Premium · '}
 };
 for(const l of Object.keys(premiumWords))Object.assign(dict[l],premiumWords[l]);
+const liveWallet=document.documentElement.dataset.walletMode==='production';
+if(liveWallet){
+ Object.assign(dict.fr,{privacy:'Réponses non conservées après expiration de la partie.',premiumHomeNote:'Coins propres au jeu. Prix affichés avant paiement.',premiumBeta:'PREMIUM',premiumNeedsCoins:'Un joueur doit débloquer ce pack avec ses coins.'});
+ Object.assign(dict.en,{privacy:'Answers expire with the room.',premiumHomeNote:'In-game coins. Prices shown before payment.',premiumBeta:'PREMIUM',premiumNeedsCoins:'One player must unlock this pack with coins.'});
+ Object.assign(dict.es,{privacy:'Las respuestas caducan con la sala.',premiumHomeNote:'Monedas del juego. Precio visible antes del pago.',premiumBeta:'PREMIUM',premiumNeedsCoins:'Un jugador debe desbloquear el pack con monedas.'});
+}
 const joinWords={
  fr:{create:'Créer une partie',orJoin:'Ou rejoins un salon existant',roomCode:'Code du salon',copyCode:'Copier le code',codeCopied:'Code copié !',codeHelp:'Transmets ce code aux joueurs que tu invites.',badCode:'Entre le code du salon (10 lettres ou chiffres).'},
  en:{create:'Create a game',orJoin:'Or join an existing game',roomCode:'Room code',copyCode:'Copy code',codeCopied:'Code copied!',codeHelp:'Share this code with the players you invite.',badCode:'Enter the 10-character room code.'},
@@ -70,7 +76,7 @@ function renderPremium(){
 }
 $('walletOpenHome').onclick=()=>window.GameWallet?.open(document.querySelector('input[name=mode]:checked')?.value==='friends'?'mixed':'couple');
 $('walletOpenGame').onclick=()=>window.GameWallet?.open(state?.mode==='couple'?'couple':state?.premium_variant||'mixed');
-window.GameWallet?.onChange(()=>{if(state&&['lobby','finished'].includes(state.phase)&&ws?.readyState===WebSocket.OPEN){const token=window.GameWallet.getToken();if(token)send({type:'wallet_attach',wallet_token:token})}});
+window.GameWallet?.onChange(()=>{if(state&&(liveWallet||['lobby','finished'].includes(state.phase))&&ws?.readyState===WebSocket.OPEN){const token=window.GameWallet.getToken();if(token)send({type:'wallet_attach',wallet_token:token});else if(liveWallet)send({type:'wallet_detach'})}});
 $('premiumVariant').onchange=()=>{if(state&&['lobby','finished'].includes(state.phase))send({type:'premium_variant',variant:$('premiumVariant').value})};
 $('premiumReady').onclick=()=>{if(state&&['lobby','finished'].includes(state.phase)){const own=state.players.find(p=>p.id===state.you);send({type:'premium_ready',game:state.game,variant:state.premium_variant,ready:!own?.premium_ready})}};
 function render(){if(!state)return;$('home').hidden=true;$('game').hidden=false;drawPlayers();$('roomInfo').textContent=(state.premium?t('premiumRound'):'')+t(state.mode==='couple'?'couple':'friends');$('lobbyWho').textContent=$('roomInfo').textContent;$('lobby').hidden=state.phase!=='lobby';$('round').hidden=!['answer','guess','reveal'].includes(state.phase);$('finished').hidden=state.phase!=='finished';const host=state.host===state.you;$('roundNo').textContent=state.phase==='lobby'?t('lobby'):t('question')+' '+state.round+' / '+state.total;

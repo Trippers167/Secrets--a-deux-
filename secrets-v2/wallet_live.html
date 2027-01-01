@@ -1,0 +1,25 @@
+<dialog id="walletDialog" class="settings-dialog wallet-dialog" aria-labelledby="walletTitle">
+<div class="settings-head"><h2 id="walletTitle" data-live="title">Portefeuille de coins</h2><button type="button" id="walletClose" class="quit-btn" aria-label="Fermer">✕</button></div>
+<p class="wallet-warning" data-live="notice">Coins utilisables uniquement dans le jeu. Aucun abonnement ni transfert d’argent.</p>
+<p id="walletMessage" role="status" class="form-note"></p>
+<div id="liveLogin" class="wallet-recovery">
+<label for="liveEmail" data-live="email">Courriel</label><input id="liveEmail" type="email" autocomplete="email" maxlength="254">
+<button id="liveSend" class="btn btn-gold" type="button" data-live="send">Recevoir un code</button>
+<div id="liveOtpBox" hidden><label for="liveOtp" data-live="code">Code reçu par courriel</label><input id="liveOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="12"><button id="liveSignin" class="btn btn-gold" type="button" data-live="sign">Se connecter</button></div>
+</div>
+<div id="liveAccount" hidden>
+<div class="wallet-balance"><span data-live="balance">Solde disponible</span><strong id="walletBalance" aria-live="polite">—</strong></div>
+<div id="liveConsent" class="wallet-recovery" hidden>
+<p><a id="liveTerms" data-live="terms" href="__TERMS__" target="_blank" rel="noopener noreferrer">Conditions d’achat</a> · <a id="livePrivacy" data-live="privacy" href="__PRIVACY__" target="_blank" rel="noopener noreferrer">Politique de confidentialité</a></p>
+<label class="setting-row"><span data-live="adult">J’ai 18 ans ou plus et j’accepte les conditions d’achat.</span><input id="liveAgree" type="checkbox"></label>
+<button type="button" id="liveAccept" class="btn btn-gold" data-live="accept">Accepter</button>
+</div>
+<div id="livePending" class="wallet-confirm" hidden><p data-live="pending">Une recharge est en attente. Reprends le paiement existant ou attends sa confirmation.</p><button id="liveResume" type="button" class="btn btn-ghost" data-live="resume">Reprendre la recharge</button></div>
+<h3 data-live="topups">Recharger</h3><div id="walletTopups" class="wallet-grid"></div>
+<h3 data-live="packs">Débloquer des packs</h3><div id="walletProducts" class="wallet-grid"></div>
+<div id="walletConfirmBox" class="wallet-confirm" hidden><p id="walletConfirmText"></p><button type="button" id="walletConfirm" class="btn btn-gold" data-live="confirm">Confirmer</button><button type="button" id="walletCancel" class="btn btn-ghost" data-live="cancel">Annuler</button></div>
+<h3 data-live="history">Historique</h3><ol id="walletHistory" class="wallet-history"></ol>
+<button id="liveLogout" type="button" class="btn btn-soft" data-live="logout">Se déconnecter</button>
+</div>
+<p><a href="mailto:__SUPPORT__" data-live="support">Contacter le support</a> · <a href="__PRIVACY__" data-live="privacy">Confidentialité</a></p>
+</dialog>

@@ -1,0 +1,1 @@
+{"name":"secrets-a-deux-production-ui","private":true,"version":"1.0.0","scripts":{"build":"esbuild production_wallet_entry.js --bundle --minify --platform=browser --format=iife --outfile=static/wallet-live.js"},"dependencies":{"@neon/auth":"0.10.1"},"devDependencies":{"esbuild":"0.28.2"}}
