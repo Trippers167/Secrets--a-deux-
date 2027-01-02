@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="sad-auth-url" content="__AUTH_URL__">
+<title>Administration · Secrets à deux</title>
+<link rel="stylesheet" href="/admin-assets/admin.css">
+<script defer src="/admin-assets/admin.js"></script>
+</head>
+<body>
+<header><div class="brand"><span class="pulse">♥</span><div><strong>Secrets à deux</strong><small>ESPACE PROPRIÉTAIRE</small></div></div><a href="/">Retour au jeu</a></header>
+<main>
+<section class="intro"><div><p class="eyebrow">CONSOLE PRIVÉE</p><h1>Administration</h1><p>Joueurs, portefeuille et transactions vérifiés par le serveur.</p></div><span id="environment" class="badge">Authentification requise</span></section>
+<p id="notice" role="status" aria-live="polite"></p>
+<section id="login" class="panel login">
+<h2>Connexion propriétaire</h2><p>Saisis ton courriel autorisé et le code reçu. Les autres comptes n'ont accès à aucune donnée.</p>
+<form id="sendForm"><label for="email">Courriel</label><input id="email" type="email" required autocomplete="email"><button type="submit">Recevoir un code</button></form>
+<form id="otpForm" hidden><label for="otp">Code reçu</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required><button type="submit">Se connecter</button></form>
+<button type="button" class="secondary" id="signOutLogin">Fermer la session</button>
+</section>
+<section id="dashboard" hidden>
+<nav class="toolbar"><button id="refresh">Actualiser</button><button id="logout" class="secondary">Se déconnecter</button><span id="stamp"></span></nav>
+<div id="cards" class="cards"></div>
+<div class="panel"><h2>Répartition des packs</h2><div id="packs" class="packs"></div></div>
+<div class="panel"><h2>Joueurs</h2><p>Identifiants techniques uniquement. Le solde gelé est non dépensable.</p><div class="scroll"><table><thead><tr><th>Identifiant</th><th>Coins</th><th>État</th><th>Inscription</th><th>Action</th></tr></thead><tbody id="players"></tbody></table></div></div>
+<div class="panel"><h2>Transactions et remboursements</h2><p>Les montants « payés » excluent les dossiers en vérification; ce ne sont pas les revenus nets Stripe. Les remboursements doivent être réalisés dans le <a id="stripeLink" target="_blank" rel="noopener noreferrer">tableau Stripe</a> et confirmés par son webhook.</p><div class="scroll"><table><thead><tr><th>Joueur</th><th>Montant</th><th>Coins</th><th>État</th><th>Référence Stripe</th><th>Date</th></tr></thead><tbody id="orders"></tbody></table></div></div>
+<div class="panel"><h2>Registre des coins</h2><div class="scroll"><table><thead><tr><th>Joueur</th><th>Opération</th><th>Variation</th><th>Solde</th><th>Date</th></tr></thead><tbody id="ledger"></tbody></table></div></div>
+<div class="panel"><h2>Journal administrateur</h2><div class="scroll"><table><thead><tr><th>Cible</th><th>Action</th><th>Motif</th><th>Date</th></tr></thead><tbody id="audits"></tbody></table></div></div>
+<div class="toolbar"><button class="secondary" id="prev">Page précédente</button><span id="page"></span><button class="secondary" id="next">Page suivante</button></div>
+</section>
+<dialog id="freezeDialog"><form id="freezeForm"><h2>Geler le portefeuille</h2><p id="freezeTarget"></p><p>Interdit les dépenses et l'accès aux packs payants. Aucun coin n'est supprimé. Le dégel exige une vérification sécurisée hors de cette interface.</p><label for="reason">Motif</label><select id="reason" required><option value="">Choisir</option><option value="suspected_fraud">Fraude suspectée</option><option value="support_request">Demande du joueur</option><option value="security_review">Vérification de sécurité</option></select><label class="check"><input id="confirmFreeze" type="checkbox" required> Je confirme le gel de ce portefeuille.</label><button type="submit">Confirmer le gel</button><button type="button" id="cancelFreeze" class="secondary">Annuler</button></form></dialog>
+</main><footer>Secrets à deux · Aucune donnée bancaire n'est stockée dans cette interface.</footer>
+</body></html>

@@ -23,6 +23,7 @@ WALLET = web.AppKey("wallet", WalletStore)
 WALLET_HITS = web.AppKey("wallet_hits", dict)
 from stripe_checkout import StripeSandbox
 from production_api import ProductionGateway
+from owner_admin import OwnerAdmin
 LIVE_GATEWAY=web.AppKey('live_gateway',ProductionGateway)
 STRIPE_TEST = web.AppKey('stripe_test',StripeSandbox)
 from question_bank import MODES, PREMIUM_BANKS, pool, build_deck, clean_history, valid_lang, replacement, localize
@@ -466,6 +467,13 @@ def make_app(premium_preview=None, wallet_path=None):
         app.cleanup_ctx.append(wallet_cleanup)
         app[PREMIUM_PREVIEW]=True
         gateway.mount(app)
+        prefix="STAGING_" if gateway.mode=="staging" else "LIVE_"
+        # Owner console is rehearsed only in staging until a dedicated MFA
+        # administrative identity and operational reconciliation are approved.
+        owner_admin_id=os.getenv("STAGING_ADMIN_USER_ID") if gateway.mode=="staging" else None
+        if owner_admin_id:
+            if not (BASE/"static"/"admin.js").is_file():raise ValueError("Build the admin UI first")
+            OwnerAdmin(gateway,owner_admin_id,os.environ[prefix+"AUTH_BASE_URL"]).mount(app)
         if gateway.mode=="staging":
             app.router.add_get("/stage-terms",staging_notice)
             app.router.add_get("/stage-privacy",staging_notice)
