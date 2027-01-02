@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from aiohttp.test_utils import TestServer, TestClient
 from server import make_app
 
@@ -143,6 +144,65 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
         await answerer.send_json({'type':'answer','value':1});[await self.until(w,'state','guess') for w in clients]
         await guesser.send_json({'type':'guess','value':1});states=[await self.until(w,'state','reveal') for w in clients];self.assertTrue(states[0]['result']['correct']);self.assertEqual(sum(p['score'] for p in states[0]['players']),20)
 
+    async def test_group_disconnect_grace_and_automatic_departure(self):
+        a,sa=await self.create('friends')
+        b,sb=await self.join(sa['room'],'B');c,sc=await self.join(sa['room'],'C')
+        d,sd=await self.join(sa['room'],'D');e,se=await self.join(sa['room'],'E')
+        clients=[a,b,c,d,e]
+        async def roster(ws,phase,count=None,offline=None):
+            for _ in range(20):
+                st=await self.until(ws,'state',phase)
+                if (count is None or len(st['players'])==count) and (offline is None or any(p['id']==offline and not p['online'] for p in st['players'])):return st
+            self.fail('Expected roster not received')
+        await a.send_json({'type':'start'});first=[await self.until(w,'state','answer') for w in clients][0]
+        await a.send_json({'type':'answer','value':0});[await self.until(w,'state','guess') for w in clients]
+        await b.send_json({'type':'guess','value':0});[await self.until(w,'state','reveal') for w in clients]
+        await a.send_json({'type':'next'});second=[await self.until(w,'state','answer') for w in clients][0]
+        # The scored player briefly loses connectivity; resume restores the
+        # exact same identity, question, role and score before expiration.
+        await b.close();off=await roster(a,'answer',5,sb['player']);self.assertEqual(off['question_id'],second['question_id'])
+        b=await self.socket();await b.send_json({'type':'resume',**{k:sb[k] for k in ('room','player','token')}})
+        resumed=await self.until(b,'session');st=await self.until(b,'state','answer')
+        self.assertEqual(resumed['player'],sb['player']);self.assertEqual(st['question_id'],second['question_id'])
+        self.assertEqual(next(p for p in st['players'] if p['id']==sb['player'])['score'],10)
+        # Shorten the grace period only inside this test. The real sweeper
+        # must remove seats without any further player or API action.
+        with patch('server.RECONNECT_GRACE',.1):
+            await e.close();await roster(a,'answer',5,se['player'])
+            st=await roster(a,'answer',4);self.assertEqual(st['question_id'],second['question_id'])
+            self.assertEqual(st['game'],first['game'])
+            await a.close();await roster(b,'answer',4,sa['player'])
+            st=await roster(b,'answer',3);self.assertEqual(st['host'],sb['player'])
+            self.assertEqual(st['question_id'],second['question_id'])
+            self.assertEqual(next(p for p in st['players'] if p['id']==sb['player'])['score'],10)
+            await b.send_json({'type':'answer','value':'PRIVATE DISCONNECT SECRET'})
+            await self.until(b,'state','guess');await self.until(c,'state','guess');await self.until(d,'state','guess')
+            await c.close();await roster(b,'guess',3,sc['player'])
+            st=await roster(b,'answer',2)
+            self.assertEqual(st['round'],3);self.assertNotIn('PRIVATE DISCONNECT SECRET',str(st))
+            self.assertEqual(st['departure'],'skipped');self.assertEqual(st['game'],first['game'])
+            self.assertEqual(sum(p['score'] for p in st['players']),10)
+            rejected=await self.socket();await rejected.send_json({'type':'resume',**{k:sc[k] for k in ('room','player','token')}})
+            self.assertIn('Session expirée',(await self.until(rejected,'error'))['message'])
+            answerer=b if st['answerer']==sb['player'] else d;guesser=d if answerer is b else b
+            await answerer.send_json({'type':'answer','value':1});await self.until(b,'state','guess');await self.until(d,'state','guess')
+            await guesser.send_json({'type':'guess','value':1});st=await self.until(b,'state','reveal')
+            self.assertTrue(st['result']['correct']);self.assertEqual(sum(p['score'] for p in st['players']),20)
+
+    async def test_duel_keeps_seat_past_group_grace(self):
+        from server import ROOMS, expire_disconnected
+        a,sa=await self.create();b,sb=await self.join(sa['room'])
+        await a.send_json({'type':'start'});first=await self.until(a,'state','answer');await self.until(b,'state','answer')
+        await a.send_json({'type':'answer','value':1});await self.until(a,'state','guess');await self.until(b,'state','guess')
+        await b.close();await self.until(a,'state','guess')
+        room=self.server.app[ROOMS][sa['room']]
+        await expire_disconnected(self.server.app,now=room['players'][sb['player']]['offline_since']+60)
+        self.assertIn(sb['player'],room['players']);self.assertEqual(room['phase'],'guess')
+        b=await self.socket();await b.send_json({'type':'resume',**{k:sb[k] for k in ('room','player','token')}})
+        await self.until(b,'session');st=await self.until(b,'state','guess')
+        self.assertEqual(st['question_id'],first['question_id'])
+        await b.send_json({'type':'guess','value':1});st=await self.until(b,'state','reveal')
+        self.assertTrue(st['result']['correct'])
     async def test_group_rotation_and_room_isolation(self):
         a,sa=await self.create('friends');b,sb=await self.join(sa['room'],'B');c,sc=await self.join(sa['room'],'C');other,so=await self.create('friends')
         await a.send_json({'type':'start'});await self.until(a,'state','answer');await self.until(b,'state','answer');await self.until(c,'state','answer')

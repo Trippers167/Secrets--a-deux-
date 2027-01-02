@@ -7,6 +7,7 @@ from aiohttp import web, WSMsgType
 
 BASE = Path(__file__).resolve().parent
 TTL = 2 * 60 * 60
+RECONNECT_GRACE = 30.0  # seconds after the server detects a lost connection
 MAX_ROOMS = 500
 MAX_SOCKETS = 2000
 ROOMS = web.AppKey("rooms", dict)
@@ -212,6 +213,48 @@ async def broadcast(room):
         if room['players'].get(i) is p:
             await send(p['ws'], view(room,i))
 
+async def remove_players(rooms,room,departing,wallet):
+    # Mutate the roster and private round state without yielding. Expiring
+    # several disconnected seats together must never skip the same turn twice.
+    departing=departing.intersection(room['players'])
+    if not departing:return
+    phase=room['phase']
+    involved=phase in ('answer','guess') and bool(departing.intersection(pair(room)))
+    for pid in departing:
+        del room['players'][pid]
+        room['ready'].discard(pid);room['premium_ready'].discard(pid)
+    if not room['players']:
+        rooms.pop(room['code'],None);return
+    if room['host'] in departing:
+        room['host']=next((i for i,p in room['players'].items() if online(p)),next(iter(room['players'])))
+    if phase!='lobby' and len(room['players'])<2:
+        back_to_lobby(room)
+    elif phase!='lobby':
+        room['departure']='skipped' if involved else 'continued'
+        if involved:
+            room['skipped']+=1
+            advance_round(room)
+        if phase=='finished':
+            room['ready'].clear();room['premium_ready'].clear()
+    else:
+        room['ready'].clear();room['premium_ready'].clear()
+    room['active']=time.monotonic()
+    await refresh_premium(room,wallet)
+    continue_free_if_pack_lost(room)
+    await broadcast(room)
+
+async def expire_disconnected(app,now=None):
+    now=time.monotonic() if now is None else now
+    rooms=app[ROOMS];wallet=app.get(WALLET)
+    for room in list(rooms.values()):
+        if rooms.get(room['code']) is not room:continue
+        # Preserve a duel / a last survivor's seats for reconnection. A
+        # group with two or more connected players can safely continue.
+        if sum(online(p) for p in room['players'].values())<2:continue
+        expired={pid for pid,p in room['players'].items() if p.get('ws') is None and
+                 p.get('offline_since') is not None and now-p['offline_since']>=RECONNECT_GRACE}
+        if expired:await remove_players(rooms,room,expired,wallet)
+
 async def ws_route(request):
     allowed = (os.getenv('PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL') or f'{request.scheme}://{request.host}').rstrip('/')
     if request.headers.get('Origin') != allowed: raise web.HTTPForbidden(text='Origine non autorisée')
@@ -257,7 +300,7 @@ async def ws_route(request):
                     else:
                         pid=obj.get('player'); cred=obj.get('token'); p=candidate['players'].get(pid) if isinstance(pid,str) else None
                         if not p or not isinstance(cred,str) or not secrets.compare_digest(p['token'],cred): await err('Session expirée. Rejoins une nouvelle partie.'); continue
-                        player=pid; room=candidate; previous=p['ws']; p['ws']=ws; p['lang']=valid_lang(obj.get('lang',p['lang']))
+                        player=pid; room=candidate; previous=p['ws']; p['ws']=ws; p.pop('offline_since',None); p['lang']=valid_lang(obj.get('lang',p['lang']))
                         if live: p['wallet_id']=initial_wallet
                         elif wallet and not p.get('wallet_id'): p['wallet_id']=initial_wallet
                         if previous and previous is not ws and not previous.closed: await previous.close(code=1000)
@@ -266,38 +309,14 @@ async def ws_route(request):
                 room['active']=now
                 await send(ws,{'type':'session','room':room['code'],'player':player,'token':room['players'][player]['token']})
                 await broadcast(room); continue
-            if room['players'][player]['ws'] is not ws: break
+            if room['players'].get(player,{}).get('ws') is not ws: break
             room['active']=now; phase=room['phase']
             if kind in ('change','answer','guess','skip','next') and 'revision' in obj and obj['revision']!=action_revision(room):
                 await err('La manche a changé. Choisis à nouveau.');await send(ws,view(room,player));continue
             if kind=='language':
                 room['players'][player]['lang']=valid_lang(obj.get('lang')); await send(ws,view(room,player)); continue
             elif kind=='leave':
-                # Capture roles before removing a player from the rotation.
-                involved=phase in ('answer','guess') and player in pair(room)
-                del room['players'][player]
-                room['ready'].discard(player); room['premium_ready'].discard(player)
-                if not room['players']: rooms.pop(room['code'],None)
-                else:
-                    if room['host']==player:
-                        room['host']=next((i for i,p in room['players'].items() if online(p)),next(iter(room['players'])))
-                    if phase!='lobby' and len(room['players'])<2:
-                        # A duel needs two players; keep the original invitation.
-                        back_to_lobby(room)
-                    elif phase!='lobby':
-                        # Continue with the same score, game number and deck. A
-                        # spectator's departure must not affect the current turn.
-                        room['departure']='skipped' if involved else 'continued'
-                        if involved:
-                            room['skipped']+=1
-                            advance_round(room)
-                        if phase=='finished':
-                            room['ready'].clear();room['premium_ready'].clear()
-                    else:
-                        room['ready'].clear();room['premium_ready'].clear()
-                    await refresh_premium(room,wallet)
-                    continue_free_if_pack_lost(room)
-                    await broadcast(room)
+                await remove_players(rooms,room,{player},wallet)
                 room=None; player=None; await send(ws,{'type':'left'}); continue
             elif kind=='start' and phase=='lobby' and player==room['host']:
                 if len(room['players'])<2 or any(not p['ws'] or p['ws'].closed for p in room['players'].values()): await err('Attends que tous les joueurs soient connectés.'); continue
@@ -383,7 +402,7 @@ async def ws_route(request):
     finally:
         app[SOCKETS].discard(ws)
         if room and player and room['players'].get(player,{}).get('ws') is ws:
-            room['players'][player]['ws']=None; room['ready'].discard(player); room['premium_ready'].discard(player); await broadcast(room)
+            room['players'][player].update(ws=None,offline_since=time.monotonic()); room['ready'].discard(player); room['premium_ready'].discard(player); await broadcast(room)
     return ws
 
 @web.middleware
@@ -428,7 +447,7 @@ async def asset(request):
     return web.FileResponse(BASE/'static'/name)
 async def health(request):
     gate=request.app.get(LIVE_GATEWAY)
-    return web.json_response({'ok':True,'version':'2.13-audio-mobile','premium_preview':request.app[PREMIUM_PREVIEW],'wallet_demo':WALLET in request.app and gate is None,'wallet_storage':'postgres' if request.app.get(WALLET) and request.app[WALLET].postgres else 'temporary','stripe_test':STRIPE_TEST in request.app or bool(gate and gate.mode=="staging" and gate.checkout),'payments_live':bool(gate and gate.mode=="production" and gate.new_sales),'release_mode':gate.mode if gate else "demo"})
+    return web.json_response({'ok':True,'version':'2.14-reconnexion','premium_preview':request.app[PREMIUM_PREVIEW],'wallet_demo':WALLET in request.app and gate is None,'wallet_storage':'postgres' if request.app.get(WALLET) and request.app[WALLET].postgres else 'temporary','stripe_test':STRIPE_TEST in request.app or bool(gate and gate.mode=="staging" and gate.checkout),'payments_live':bool(gate and gate.mode=="production" and gate.new_sales),'release_mode':gate.mode if gate else "demo"})
 
 def wallet_status_response(app,data):
     return {**data,"stripe_test":STRIPE_TEST in app,"wallet_storage":"postgres" if app[WALLET].postgres else "temporary"}
@@ -515,8 +534,9 @@ async def wallet_cleanup(app):
 async def cleanup_rooms(app):
     async def sweep():
         while True:
-            await asyncio.sleep(60)
+            await asyncio.sleep(1)
             trim_rooms(app[ROOMS])
+            await expire_disconnected(app)
     task=asyncio.create_task(sweep())
     try: yield
     finally:
