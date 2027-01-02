@@ -15,7 +15,55 @@ try:
         except OSError: time.sleep(.1)
     with sync_playwright() as p:
         executable=os.environ.get('CHROMIUM_PATH')
-        browser=p.chromium.launch(headless=True,**({'executable_path':executable} if executable else {}))
+        browser=p.chromium.launch(headless=True,args=['--autoplay-policy=user-gesture-required'],**({'executable_path':executable} if executable else {}))
+        # Real touch activation and actual samples at the final Web Audio output.
+        # A running context alone would not detect a silent or disconnected bus.
+        audio_context=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
+        audio_context.add_init_script("""(() => {
+          const connect=AudioNode.prototype.connect;
+          AudioNode.prototype.connect=function(dest,...args){
+            if(dest instanceof AudioDestinationNode && this instanceof DynamicsCompressorNode){
+              const analyser=this.context.createAnalyser();analyser.fftSize=1024;
+              connect.call(this,analyser);window.__audioAnalyser=analyser;
+            }
+            return connect.call(this,dest,...args);
+          };
+          window.__audioPeak=()=>{const a=window.__audioAnalyser;if(!a)return 0;
+            const b=new Float32Array(a.fftSize);a.getFloatTimeDomainData(b);
+            return Math.max(...b.map(Math.abs));};
+        })()""")
+        def wait_peak(page,threshold):
+            deadline=time.monotonic()+4
+            while time.monotonic()<deadline:
+                if page.evaluate('window.__audioPeak()')>threshold:return
+                page.wait_for_timeout(45)
+            raise AssertionError('No audible signal at output')
+        mobile=audio_context.new_page();mobile.goto(url)
+        assert mobile.evaluate('window.__audioPeak()')==0
+        mobile.locator('#settingsHome').tap()
+        expect(mobile.locator('#musicStatus')).to_have_attribute('data-audio-state','running')
+        expect(mobile.locator('#musicStatus')).to_contain_text('Son activé')
+        wait_peak(mobile,0.002)
+        mobile.locator('#musicEnabled').tap()
+        mobile.wait_for_timeout(800)
+        assert mobile.evaluate('window.__audioPeak()')<0.001
+        mobile.locator('#soundPreview').tap()
+        wait_peak(mobile,0.005)
+        mobile.wait_for_timeout(800)
+        mobile.locator('#closeSettings').tap()
+        mobile.locator('#name').fill('Audio test')
+        mobile.locator('#adult').check()
+        mobile.locator('#enterBtn').tap()
+        expect(mobile.locator('#invite')).to_be_visible()
+        wait_peak(mobile,0.005)
+        mobile.locator('#settingsGame').tap()
+        mobile.locator('#muteAll').tap()
+        mobile.wait_for_timeout(1000)
+        assert mobile.evaluate('window.__audioPeak()')<0.001
+        expect(mobile.locator('#soundPreview')).to_be_disabled()
+        mobile.locator('#resetSettings').tap()
+        wait_peak(mobile,0.002)
+        audio_context.close()
         c1=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True);c2=browser.new_context(viewport={'width':360,'height':800},is_mobile=True,has_touch=True)
         a=c1.new_page(); b=c2.new_page(); errors=[]
         for page in (a,b): page.on('pageerror',lambda e:errors.append(str(e)))
