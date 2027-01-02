@@ -1,7 +1,7 @@
 name: Fusion 2.0 - tests
 on:
   push:
-    branches: [v2-fusion-design, v2-complicite, release-security, admin-console, admin-mfa, multiplayer-continuity, audio-mobile, disconnect-recovery, social-play, private-duo]
+    branches: [v2-fusion-design, v2-complicite, release-security, admin-console, admin-mfa, multiplayer-continuity, audio-mobile, disconnect-recovery, social-play, private-duo, public-beta]
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,7 +34,8 @@ jobs:
           node-version: '22'
       - run: npm ci --no-audit --no-fund && npm run build
       - run: python -m pip install -r requirements.txt playwright
-      - run: python -m unittest -v test_questions test_game test_wallet test_postgres test_production
+      - run: python -m unittest -v test_questions test_game test_wallet test_postgres test_production test_beta
       - run: node --check static/app.js && node --check static/wallet.js
       - run: python -m playwright install --with-deps chromium
       - run: python test_browser.py
+      - run: python test_beta_browser.py

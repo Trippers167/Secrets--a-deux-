@@ -17,6 +17,12 @@ const premiumWords={
 };
 for(const l of Object.keys(premiumWords))Object.assign(dict[l],premiumWords[l]);
 const liveWallet=document.documentElement.dataset.walletMode==='production';
+const publicBeta=document.documentElement.dataset.releaseMode==='beta';
+if(publicBeta){
+ Object.assign(dict.fr,{name:'Ton pseudo',privacy:'Bêta publique gratuite · 18+ · sans compte ni achat. Les réponses expirent avec le salon.',betaPrivacy:'Confidentialité et règles du jeu',betaAnswer:'Ne communique pas de renseignements privés ou identifiants.'});
+ Object.assign(dict.en,{name:'Your nickname',privacy:'Free public beta · 18+ · no account or purchase. Answers expire with the room.',betaPrivacy:'Privacy and game rules',betaAnswer:'Do not share private or identifying information.'});
+ Object.assign(dict.es,{name:'Tu apodo',privacy:'Beta pública gratuita · 18+ · sin cuenta ni compra. Las respuestas caducan con la sala.',betaPrivacy:'Privacidad y reglas del juego',betaAnswer:'No compartas información privada ni identificativa.'});
+}
 if(liveWallet){
  Object.assign(dict.fr,{privacy:'Réponses non conservées après expiration de la partie.',premiumHomeNote:'Coins propres au jeu. Prix affichés avant paiement.',premiumBeta:'PREMIUM',premiumNeedsCoins:'Un joueur doit débloquer ce pack avec ses coins.'});
  Object.assign(dict.en,{privacy:'Answers expire with the room.',premiumHomeNote:'In-game coins. Prices shown before payment.',premiumBeta:'PREMIUM',premiumNeedsCoins:'One player must unlock this pack with coins.'});
@@ -80,7 +86,7 @@ $('badgeBtn').onclick=()=>{$('badgePanel').hidden=!$('badgePanel').hidden;$('bad
 function disconnected(){
  if(stopped)return;
  setConnection('reconnecting');
- for(const id of ['enterBtn','dailyBtn','joinBtn','start','submit','skip','next','change','rematch','premiumReady','premiumVariant','matchFormat'])$(id).disabled=true;
+ for(const id of ['enterBtn','dailyBtn','joinBtn','start','submit','skip','next','change','rematch','premiumReady','premiumVariant','matchFormat'])if($(id))$(id).disabled=true;
  document.querySelectorAll('[data-reaction]').forEach(b=>b.disabled=true);
 }
 function scheduleReconnect(){
@@ -106,11 +112,12 @@ window.addEventListener('offline',()=>{if(stopped)return;disconnected();if(ws&&!
 window.addEventListener('online',()=>{if(stopped)return;retry=500;connect()});
 
 if(roomFromLink){$('modes').hidden=true;$('dailyCard').hidden=true;$('manualJoin').hidden=true;}
-function enter(isDaily,manual=false){warn('');const code=$('joinCode').value.toUpperCase().replace(/[\s-]/g,'');if(manual&&!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/.test(code)){warn(t('badCode'));$('joinCode').focus();return;}for(const id of ['enterBtn','dailyBtn','joinBtn'])$(id).disabled=true;const obj={name:$('name').value,adult:$('adult').checked,history,lang,wallet_token:window.GameWallet?.getToken()};const ok=roomFromLink?send({type:'join',room:roomFromLink,...obj}):manual?send({type:'join',code,...obj}):send({type:'create',mode:document.querySelector('input[name=mode]:checked').value,daily:isDaily,format:isChallenge?challengeFormat:'classic',...obj});if(!ok)for(const id of ['enterBtn','dailyBtn','joinBtn'])$(id).disabled=false;}
+function enter(isDaily,manual=false){warn('');const code=$('joinCode').value.toUpperCase().replace(/[\s-]/g,'');if(manual&&!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/.test(code)){warn(t('badCode'));$('joinCode').focus();return;}for(const id of ['enterBtn','dailyBtn','joinBtn'])if($(id))$(id).disabled=true;const obj={name:$('name').value,adult:$('adult').checked,history,lang,wallet_token:window.GameWallet?.getToken()};const ok=roomFromLink?send({type:'join',room:roomFromLink,...obj}):manual?send({type:'join',code,...obj}):send({type:'create',mode:document.querySelector('input[name=mode]:checked').value,daily:isDaily,format:isChallenge?challengeFormat:'classic',...obj});if(!ok)for(const id of ['enterBtn','dailyBtn','joinBtn'])$(id).disabled=false;}
 $('enter').onsubmit=e=>{e.preventDefault();enter(false,e.submitter===$('joinBtn'))};$('dailyBtn').onclick=()=>{if($('enter').reportValidity())enter(true)};$('joinCode').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(!$('joinBtn').disabled&&$('enter').reportValidity())enter(false,true);}};
 function drawPlayers(){const box=$('players');box.replaceChildren();for(const p of state.players){const tile=document.createElement('span');tile.className='score-chip'+(p.online?'':' offline');const strong=document.createElement('b');strong.textContent=p.name+(p.id===state.you?t('me'):'');const small=document.createElement('span');small.textContent=(p.online?'● ':'○ ')+p.score+' pts';small.title=t(p.online?'on':'off');tile.append(strong,small);box.append(tile);}}
 const playerName=id=>state.players.find(p=>p.id===id)?.name||'';
 function renderPremium(){
+ if(publicBeta)return;
  const visible=['lobby','finished'].includes(state.phase)&&!closedDuo();
  $('premiumPanel').hidden=!visible;
  if(!visible)return;
@@ -127,11 +134,13 @@ function renderPremium(){
  $('premiumReady').textContent=t(own?.premium_ready?'premiumCancel':'premiumTry');
  $('premiumStatus').textContent=preview&&unlocked?(allOnline?state.players.filter(p=>p.premium_ready).length+' / '+state.players.length+' '+t('premiumReady'):t('premiumWait')):'';
 }
+if(!publicBeta){
 $('walletOpenHome').onclick=()=>window.GameWallet?.open(document.querySelector('input[name=mode]:checked')?.value==='friends'?'mixed':'couple');
 $('walletOpenGame').onclick=()=>window.GameWallet?.open(state?.mode==='couple'?'couple':state?.premium_variant||'mixed');
 window.GameWallet?.onChange(()=>{if(state&&(liveWallet||['lobby','finished'].includes(state.phase))&&ws?.readyState===WebSocket.OPEN){const token=window.GameWallet.getToken();if(token)send({type:'wallet_attach',wallet_token:token});else if(liveWallet)send({type:'wallet_detach'})}});
 $('premiumVariant').onchange=()=>{if(state&&['lobby','finished'].includes(state.phase))send({type:'premium_variant',variant:$('premiumVariant').value})};
 $('premiumReady').onclick=()=>{if(state&&['lobby','finished'].includes(state.phase)){const own=state.players.find(p=>p.id===state.you);send({type:'premium_ready',game:state.game,variant:state.premium_variant,ready:!own?.premium_ready})}};
+}
 $('matchFormat').onchange=()=>{if(state?.phase==='lobby'&&state.host===state.you)send({type:'format',format:$('matchFormat').value});};
 document.querySelectorAll('[data-reaction]').forEach(b=>b.onclick=()=>{if(state?.phase==='reveal'&&!state.result?.skipped)send({type:'react',value:b.dataset.reaction});});
 function renderReactions(){

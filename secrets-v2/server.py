@@ -15,6 +15,7 @@ MAX_SOCKETS = 2000
 ROOMS = web.AppKey("rooms", dict)
 SOCKETS = web.AppKey("sockets", set)
 PREMIUM_PREVIEW = web.AppKey("premium_preview", bool)
+PUBLIC_BETA = web.AppKey("public_beta", bool)
 from wallet import WalletStore, WalletError
 try:
     import psycopg
@@ -281,7 +282,7 @@ async def ws_route(request):
     allowed = (os.getenv('PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL') or f'{request.scheme}://{request.host}').rstrip('/')
     if request.headers.get('Origin') != allowed: raise web.HTTPForbidden(text='Origine non autorisée')
     app = request.app; rooms = app[ROOMS]; wallet = app.get(WALLET); live=isinstance(wallet,ProductionGateway)
-    if len(app[SOCKETS]) >= MAX_SOCKETS: raise web.HTTPServiceUnavailable()
+    if len(app[SOCKETS]) >= (400 if app[PUBLIC_BETA] else MAX_SOCKETS): raise web.HTTPServiceUnavailable()
     ws = web.WebSocketResponse(heartbeat=25, max_msg_size=32768); await ws.prepare(request)
     app[SOCKETS].add(ws); room = player = None; count = 0; window = time.monotonic()
     async def err(message): await send(ws, {'type':'error','message':message})
@@ -303,7 +304,7 @@ async def ws_route(request):
                 if kind == 'create':
                     name = cleaned(obj.get('name'),24); mode = obj.get('mode')
                     if not isinstance(mode,str) or mode not in MODES or not name or obj.get('adult') is not True: await err('Choisis un nom, un mode et confirme avoir 18 ans.'); continue
-                    if len(rooms)>=MAX_ROOMS: await err('Serveur occupé. Réessaie plus tard.'); continue
+                    if len(rooms)>=(100 if app[PUBLIC_BETA] else MAX_ROOMS): await err('Serveur occupé. Réessaie plus tard.'); continue
                     fmt = obj.get('format', 'classic')
                     if not isinstance(fmt,str) or fmt not in FORMATS: await err('Format de partie inconnu.'); continue
                     rid = token(16); pid = token(12)
@@ -454,12 +455,40 @@ async def security(request, handler):
         if LIVE_GATEWAY in request.app:
             prefix="STAGING_" if request.app[LIVE_GATEWAY].mode=="staging" else "LIVE_"
             a=urlparse(os.environ[prefix+"AUTH_BASE_URL"]);auth_origin=a.scheme+"://"+a.netloc
-        connect="connect-src 'self' ws: wss:"+((" "+auth_origin) if auth_origin else "")
+        connect="connect-src 'self'" if request.app[PUBLIC_BETA] else "connect-src 'self' ws: wss:"+((" "+auth_origin) if auth_origin else "")
+        if request.app[PUBLIC_BETA]:
+            origin=urlparse(os.getenv('PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL') or f'{request.scheme}://{request.host}')
+            connect+=' '+('wss' if origin.scheme=='https' else 'ws')+'://'+origin.netloc
         frame=("; frame-src "+auth_origin) if auth_origin else ""
         response.headers.update({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "+connect+frame+"; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"})
+        if request.app[PUBLIC_BETA]:
+            response.headers['Content-Security-Policy']=response.headers['Content-Security-Policy'].replace(' https://fonts.googleapis.com','').replace(' https://fonts.gstatic.com',' data:')
+            if request.match_info.get('name') in ('beta-fonts.css','heart.webp','heart-icon.png','logo.svg','circulation.json','heart-cutaway.svg') and response.status==200:
+                response.headers['Cache-Control']='public, max-age=86400'
     return response
 
 async def index(request):
+    if request.app[PUBLIC_BETA]:
+        page=(BASE/'static'/'index.html').read_text()
+        page=page.replace('<html lang="fr">','<html lang="fr" data-release-mode="beta">')
+        start=page.index('<link href="https://fonts.googleapis.com/')
+        end=page.index('>',start)+1
+        page=page[:start]+'<link rel="stylesheet" href="/beta-fonts.css">'+page[end:]
+        start=page.index('<aside class="premium-card premium-home"')
+        end=page.index('</aside>',start)+len('</aside>')
+        page=page[:start]+page[end:]
+        start=page.index('<aside id="premiumPanel"')
+        end=page.index('</aside>',start)+len('</aside>')
+        page=page[:start]+page[end:]
+        start=page.index('<dialog id="walletDialog"')
+        end=page.index('<dialog id="settingsDialog"')
+        page=page[:start]+page[end:]
+        page=page.replace('<script src="/wallet.js" defer></script>','')
+        page=page.replace('<div class="field"><label for="name" data-t="name">Ton prénom</label>', '<div class="field"><label for="name" data-t="name">Ton pseudo</label>')
+        page=page.replace('autocomplete="nickname"','autocomplete="off"')
+        page=page.replace('<p class="feedback" id="homeNote"', '<p class="form-note"><a class="beta-policy" href="/confidentialite" target="_blank" rel="noopener noreferrer" data-t="betaPrivacy">Confidentialité et règles du jeu</a></p><p class="feedback" id="homeNote"')
+        page=page.replace('<textarea id="customText" maxlength="120" placeholder="…"></textarea>','<textarea id="customText" maxlength="120" placeholder="…"></textarea><p class="form-note" data-t="betaAnswer">Ne communique pas de renseignements privés ou identifiants.</p>')
+        return web.Response(text=page,content_type='text/html')
     if LIVE_GATEWAY not in request.app:return web.FileResponse(BASE/'static'/'index.html')
     page=(BASE/'static'/'index.html').read_text()
     wallet=(BASE/'wallet_live.html').read_text()
@@ -474,6 +503,9 @@ async def index(request):
     meta='<meta name="sad-auth-url" content="'+html.escape(os.environ[prefix+"AUTH_BASE_URL"],quote=True)+'">'
     page=page.replace('<html lang="fr">','<html lang="fr" data-wallet-mode="production" data-release-mode="'+("staging" if staging else "production")+'">').replace('</head>',meta+'</head>').replace('src="/wallet.js"','src="/wallet-live.js"')
     return web.Response(text=page,content_type='text/html')
+async def beta_privacy(request):
+    return web.FileResponse(BASE/"static"/"beta-privacy.html")
+
 async def staging_notice(request):
     if request.app.get(LIVE_GATEWAY) is None or request.app[LIVE_GATEWAY].mode!="staging":raise web.HTTPNotFound()
     privacy=request.path=="/stage-privacy"
@@ -482,12 +514,17 @@ async def staging_notice(request):
     return web.Response(text='<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><main><h1>'+title+'</h1><p>'+body+'</p><p><a href="/">Retour au jeu de test</a></p></main></html>',content_type="text/html")
 async def asset(request):
     name=request.match_info['name']
+    if request.app[PUBLIC_BETA]:
+        if name=='beta-fonts.css':return web.FileResponse(BASE/'static'/name)
+        if name in ('wallet.js','wallet-live.js','admin.js'):raise web.HTTPNotFound()
     if name=='wallet-live.js' and LIVE_GATEWAY in request.app:return web.FileResponse(BASE/'static'/'wallet-live.js')
     if name=='wallet.js' and LIVE_GATEWAY in request.app:raise web.HTTPNotFound()
     if name not in ('app.js','style.css','sound.js','logo.svg','heart.webp','heart-icon.png','circulation.json','circulation.js','heart-atlas.js','heart-cutaway.svg','wallet.js'): raise web.HTTPNotFound()
     return web.FileResponse(BASE/'static'/name)
 async def health(request):
     gate=request.app.get(LIVE_GATEWAY)
+    if request.app[PUBLIC_BETA]:
+        return web.json_response({'ok':True,'version':'2.16-beta-publique','premium_preview':False,'wallet_demo':False,'wallet_storage':'none','stripe_test':False,'payments_live':False,'release_mode':'beta'})
     return web.json_response({'ok':True,'version':'2.16-duo-prive','premium_preview':request.app[PREMIUM_PREVIEW],'wallet_demo':WALLET in request.app and gate is None,'wallet_storage':'postgres' if request.app.get(WALLET) and request.app[WALLET].postgres else 'temporary','stripe_test':STRIPE_TEST in request.app or bool(gate and gate.mode=="staging" and gate.checkout),'payments_live':bool(gate and gate.mode=="production" and gate.new_sales),'release_mode':gate.mode if gate else "demo"})
 
 def wallet_status_response(app,data):
@@ -595,6 +632,12 @@ def make_app(premium_preview=None, wallet_path=None):
         flag=os.getenv('PREMIUM_PREVIEW')
         premium_preview=flag=='1' if flag is not None else os.getenv('RENDER_EXTERNAL_URL','').rstrip('/')=='https://secrets-a-deux-v2-test.onrender.com'
     production=os.getenv("APP_ENV") in ("production","staging")
+    beta=os.getenv("APP_ENV")=="beta"
+    app[PUBLIC_BETA]=beta
+    if beta:
+        if premium_preview or wallet_path is not None or any(v for k,v in os.environ.items() if k.startswith(("WALLET_","STRIPE_","LIVE_","STAGING_"))):
+            raise ValueError("Public beta must not have wallet, Stripe, or release credentials")
+        premium_preview=False
     if not production and any(v for k,v in os.environ.items() if k.startswith(("LIVE_","STAGING_","STRIPE_LIVE_","STRIPE_STAGING_"))):
         raise ValueError("Isolated release settings cannot be used in demo mode")
     if production:
@@ -628,7 +671,8 @@ def make_app(premium_preview=None, wallet_path=None):
             app[STRIPE_TEST]=StripeSandbox(os.environ["STRIPE_TEST_SECRET_KEY"],os.environ["STRIPE_TEST_WEBHOOK_SECRET"],origin)
     app[ROOMS]={}; app[SOCKETS]=set(); app.on_shutdown.append(shutdown); app.cleanup_ctx.append(cleanup_rooms)
     app.router.add_get('/',index); app.router.add_get('/ws',ws_route); app.router.add_get('/health',health)
-    if not production:
+    if beta:app.router.add_get('/confidentialite',beta_privacy)
+    if not production and not beta:
         app.router.add_get('/api/wallet/{action}',wallet_api); app.router.add_post('/api/wallet/{action}',wallet_api); app.router.add_post('/api/stripe/test-webhook',stripe_test_webhook)
     app.router.add_get('/{name}',asset)
     return app
