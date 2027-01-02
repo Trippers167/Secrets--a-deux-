@@ -42,6 +42,12 @@ es:{matchFormat:'Formato de juego',formatClassic:'Clásico · 8 rondas',formatEx
 for(const k of Object.keys(socialWords))Object.assign(dict[k],socialWords[k]);
 const formatNames={classic:'formatClassic',express:'formatExpress',circle:'formatCircle'};
 const reactionNames={heart:'reactionHeart',laugh:'reactionLaugh',wow:'reactionWow',clap:'reactionClap'};
+const privateWords={
+fr:{duoLobby:'Votre duo',duoTitle:'Juste vous deux',duoPrivate:'🔒 Salon privé',duoWaiting:'Invite ton partenaire pour commencer votre partie.',duoReadyHost:'Vous êtes tous les deux connectés. C’est parti !',duoReadyGuest:'Vous êtes tous les deux connectés. Attends que ton partenaire commence.',duoReconnect:'Ton partenaire est hors ligne. Sa place reste réservée.',duoClosed:'Ton partenaire a quitté. Ce salon privé est fermé aux nouveaux joueurs.',duoFull:'🔒 2 / 2 · Accès verrouillé',duoWaitingCount:'🔒 1 / 2 · En attente de ton partenaire',newPrivateDuo:'Créer un nouveau duo',duoCode:'Code privé du couple',duoCodeHelp:'Transmets ce code uniquement à ton partenaire.',duoInvite:'💌 Inviter mon partenaire',duoInviteText:'Je t’invite à une partie privée de Secrets à deux ! (18+)',duoStart:'Commencer à deux',duoCircle:'Duo éclair · 1 manche chacun',duoExpress:'Express · 4 manches',duoPremium:'Chacun doit accepter librement le pack. Vous pouvez passer une question.',duoConsent:'Vous choisissez tous les deux de jouer. Aucun joueur supplémentaire.',duoRematch:'Rejouer à deux'},
+en:{duoLobby:'Your duo',duoTitle:'Just the two of you',duoPrivate:'🔒 Private room',duoWaiting:'Invite your partner to begin.',duoReadyHost:'You are both connected. Ready to play!',duoReadyGuest:'You are both connected. Wait for your partner to start.',duoReconnect:'Your partner is offline. Their seat is reserved.',duoClosed:'Your partner left. This private room is closed to new players.',duoFull:'🔒 2 / 2 · Access locked',duoWaitingCount:'🔒 1 / 2 · Waiting for your partner',newPrivateDuo:'Create a new duo',duoCode:'Private couple code',duoCodeHelp:'Share this code only with your partner.',duoInvite:'💌 Invite my partner',duoInviteText:'Join me in a private game of Secrets à deux! (18+)',duoStart:'Start as a duo',duoCircle:'Quick duo · 1 round each',duoExpress:'Quick · 4 rounds',duoPremium:'Both partners must freely accept the pack. You may skip a question.',duoConsent:'Both of you choose to play. No additional player.',duoRematch:'Play again as a duo'},
+es:{duoLobby:'Su dúo',duoTitle:'Solo ustedes dos',duoPrivate:'🔒 Sala privada',duoWaiting:'Invita a tu pareja para empezar.',duoReadyHost:'Ambos están conectados. ¡A jugar!',duoReadyGuest:'Ambos están conectados. Espera a que tu pareja empiece.',duoReconnect:'Tu pareja está desconectada. Su lugar queda reservado.',duoClosed:'Tu pareja salió. Esta sala privada está cerrada a nuevos jugadores.',duoFull:'🔒 2 / 2 · Acceso bloqueado',duoWaitingCount:'🔒 1 / 2 · Esperando a tu pareja',newPrivateDuo:'Crear un nuevo dúo',duoCode:'Código privado de pareja',duoCodeHelp:'Comparte este código solo con tu pareja.',duoInvite:'💌 Invitar a mi pareja',duoInviteText:'¡Te invito a una partida privada de Secrets à deux! (18+)',duoStart:'Empezar en dúo',duoCircle:'Dúo relámpago · 1 ronda cada uno',duoExpress:'Rápido · 4 rondas',duoPremium:'Ambos deben aceptar libremente el pack. Pueden omitir preguntas.',duoConsent:'Ambos eligen jugar. Ningún jugador adicional.',duoRematch:'Volver a jugar en dúo'}};
+for(const k of Object.keys(privateWords))Object.assign(dict[k],privateWords[k]);
+function closedDuo(){return state?.mode==='couple'&&state.duo_sealed&&state.players.length<2}
 function read(key,fallback,session=false){try{return JSON.parse((session?sessionStorage:localStorage).getItem(key)||'null')??fallback}catch(_){return fallback}}
 function save(key,value,session=false){try{(session?sessionStorage:localStorage).setItem(key,JSON.stringify(value))}catch(_){}}
 let lang='fr';try{let k=localStorage.getItem(LANGUAGE);if(dict[k])lang=k}catch(_){}
@@ -105,15 +111,16 @@ $('enter').onsubmit=e=>{e.preventDefault();enter(false,e.submitter===$('joinBtn'
 function drawPlayers(){const box=$('players');box.replaceChildren();for(const p of state.players){const tile=document.createElement('span');tile.className='score-chip'+(p.online?'':' offline');const strong=document.createElement('b');strong.textContent=p.name+(p.id===state.you?t('me'):'');const small=document.createElement('span');small.textContent=(p.online?'● ':'○ ')+p.score+' pts';small.title=t(p.online?'on':'off');tile.append(strong,small);box.append(tile);}}
 const playerName=id=>state.players.find(p=>p.id===id)?.name||'';
 function renderPremium(){
- const visible=['lobby','finished'].includes(state.phase);
+ const visible=['lobby','finished'].includes(state.phase)&&!closedDuo();
  $('premiumPanel').hidden=!visible;
  if(!visible)return;
  const preview=state.premium_preview===true, unlocked=state.premium_unlocked===true, own=state.players.find(p=>p.id===state.you), connected=ws?.readyState===WebSocket.OPEN;
- const variant=state.premium_variant||'mixed', allOnline=state.players.length>=2&&state.players.every(p=>p.online);
+ const duo=state.mode==='couple', variant=state.premium_variant||'mixed', allOnline=(duo?state.players.length===2:state.players.length>=2)&&state.players.every(p=>p.online);
  $('premiumVariants').hidden=state.mode!=='friends';
  $('premiumVariant').value=variant;
  $('premiumVariant').disabled=!connected||!preview||state.host!==state.you;
- $('premiumNote').textContent=t(preview?(unlocked?'premiumNote':'premiumNeedsCoins'):'premiumLocked');
+ $('premiumNote').textContent=t(preview?(unlocked?(duo?'duoPremium':'premiumNote'):'premiumNeedsCoins'):'premiumLocked');
+ $('premiumConsent').textContent=t(duo?'duoConsent':'premiumConsent');
  $('walletOpenGame').hidden=!preview;
  $('premiumReady').hidden=!preview;
  $('premiumReady').disabled=!connected||!unlocked||(!allOnline&&!own?.premium_ready);
@@ -139,10 +146,35 @@ function renderReactions(){
   b.disabled=ws.readyState!==WebSocket.OPEN;
  });
 }
-function render(){if(!state)return;$('home').hidden=true;$('game').hidden=false;drawPlayers();$('roomInfo').textContent=(state.premium?t('premiumRound'):'')+t(state.mode==='couple'?'couple':'friends');if(state.players.some(p=>!p.online))$('roomInfo').textContent+=' · '+t('offlineGrace');$('lobbyWho').textContent=$('roomInfo').textContent;if(state.departure)$('roomInfo').textContent+=' · '+t(state.departure==='free'?'departureFree':state.departure==='skipped'?'departureSkipped':'departureContinued');$('lobby').hidden=state.phase!=='lobby';$('round').hidden=!['answer','guess','reveal'].includes(state.phase);$('finished').hidden=state.phase!=='finished';const host=state.host===state.you;$('roundNo').textContent=state.phase==='lobby'?t('lobby'):t('question')+' '+state.round+' / '+state.total;
+function renderLobby(host){
+ const duo=state.mode==='couple', closed=closedDuo(), full=duo&&state.players.length===2;
+ const online=state.players.every(p=>p.online), connected=ws?.readyState===WebSocket.OPEN;
+ const openInvite=!duo||(host&&!state.duo_sealed&&state.players.length===1);
+ $('lobbyTitle').textContent=t(duo?'duoTitle':'lobby');
+ $('duoPrivateStatus').hidden=!duo;
+ $('duoPrivateStatus').textContent=t(closed?'duoPrivate':full?'duoFull':'duoWaitingCount');
+ $('formatPanel').hidden=closed;
+ $('formatCircleOption').textContent=t(duo?'duoCircle':'formatCircle');
+ $('formatExpressOption').textContent=t(duo?'duoExpress':'formatExpress');
+ $('matchFormat').value=state.format||'classic';
+ $('matchFormat').disabled=!host||!connected||closed;
+ $('formatDetail').textContent=state.planned_total+' '+t('planned');
+ for(const id of ['inviteCodePanel','inviteShare','copy','invite'])$(id).hidden=!openInvite;
+ $('invite').value=openInvite?location.origin+'/#room='+encodeURIComponent(state.room):'';
+ $('roomCodeOut').value=openInvite&&state.join_code?state.join_code.slice(0,5)+'-'+state.join_code.slice(5):'';
+ $('inviteCodeLabel').textContent=t(duo?'duoCode':'roomCode');
+ $('inviteCodeHelp').textContent=t(duo?'duoCodeHelp':'codeHelp');
+ $('inviteShare').textContent=t(duo?'duoInvite':'inviteShare');
+ $('start').textContent=t(duo?'duoStart':'start');
+ $('start').hidden=!host||closed;
+ $('start').disabled=!connected||!online||(duo?state.players.length!==2:state.players.length<2);
+ $('newPrivateDuo').hidden=!closed;
+ $('lobbyHint').textContent=duo?t(closed?'duoClosed':!online?'duoReconnect':full?(host?'duoReadyHost':'duoReadyGuest'):'duoWaiting'):(state.interrupted?t('interrupted')+' ':'')+t(host?'host':'guest');
+}
+function render(){if(!state)return;$('home').hidden=true;$('game').hidden=false;drawPlayers();$('roomInfo').textContent=(state.premium?t('premiumRound'):'')+t(state.mode==='couple'?'duoPrivate':'friends');if(state.players.some(p=>!p.online))$('roomInfo').textContent+=' · '+t(state.mode==='couple'?'duoReconnect':'offlineGrace');$('lobbyWho').textContent=$('roomInfo').textContent;if(state.departure)$('roomInfo').textContent+=' · '+t(state.departure==='free'?'departureFree':state.departure==='skipped'?'departureSkipped':'departureContinued');$('lobby').hidden=state.phase!=='lobby';$('round').hidden=!['answer','guess','reveal'].includes(state.phase);$('finished').hidden=state.phase!=='finished';const host=state.host===state.you;$('roundNo').textContent=state.phase==='lobby'?t(state.mode==='couple'?'duoLobby':'lobby'):t('question')+' '+state.round+' / '+state.total;
  renderPremium();
  renderReactions();
- if(state.phase==='lobby'){$('matchFormat').value=state.format||'classic';$('matchFormat').disabled=!host||ws.readyState!==WebSocket.OPEN;$('formatDetail').textContent=state.planned_total+' '+t('planned');$('invite').value=location.origin+'/#room='+encodeURIComponent(state.room);$('roomCodeOut').value=state.join_code?state.join_code.slice(0,5)+'-'+state.join_code.slice(5):'';$('start').hidden=!host;$('start').disabled=state.players.length<2||state.players.some(p=>!p.online)||ws.readyState!==WebSocket.OPEN;$('lobbyHint').textContent=(state.interrupted?t('interrupted')+' ':'')+t(host?'host':'guest');return}if(state.phase==='finished'){renderProfile();renderFinish();return;}
+ if(state.phase==='lobby'){renderLobby(host);return}if(state.phase==='finished'){renderProfile();renderFinish();return;}
  const key=state.room+':'+state.game+':'+state.round+':'+state.phase+':'+state.question_id;if(key!==revision){selected=null;$('customText').value='';revision=key}
  const active=state.phase==='answer'?state.answerer:state.guesser,myTurn=active===state.you,reveal=state.phase==='reveal',online=ws.readyState===WebSocket.OPEN;
  $('question').textContent=state.question;$('heat').textContent='🔥'.repeat(Math.max(1,Math.min(3,state.heat||1)));$('result').textContent='';for(const id of ['options','custom','submit','skip'])$(id).hidden=reveal||!myTurn;$('change').hidden=reveal||!myTurn||state.phase!=='answer';$('change').disabled=!online;$('next').hidden=!reveal||!host;$('next').disabled=!online;
@@ -165,7 +197,7 @@ function renderFinish(){
  }
  const own=state.players.find(p=>p.id===state.you),ready=state.players.filter(p=>p.ready).length;
  $('rematchStatus').textContent=state.players.some(p=>!p.online)?t('offlineWait'):ready+' / '+state.players.length+' '+t('ready');
- $('rematch').textContent=t(own?.ready?'cancelReady':'rematch');
+ $('rematch').textContent=t(own?.ready?'cancelReady':state.mode==='couple'?'duoRematch':'rematch');
  $('rematch').disabled=ws.readyState!==WebSocket.OPEN||state.players.length<2||state.players.some(p=>!p.online);
  $('shareResult').disabled=summary.percent===null;$('downloadResult').disabled=summary.percent===null;
  if(summary.percent!==null)prepareResultCard(summary);
@@ -203,8 +235,8 @@ $('rematch').onclick=()=>{if(state?.phase==='finished'){const me=state.players.f
 $('customText').oninput=()=>{if($('customText').value.trim()){selected=null;for(const b of $('options').children)b.setAttribute('aria-pressed','false')}$('submit').disabled=selected===null&&!$('customText').value.trim()};
 $('copyCode').onclick=async()=>{const el=$('roomCodeOut');if(!el.value)return;try{await navigator.clipboard.writeText(el.value);warn(t('codeCopied'))}catch(_){el.focus();el.select();}};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('invite').value);$('copy').textContent=t('copied')}catch(_){$('invite').focus();$('invite').select();warn(t('copym'))}};
-$('inviteShare').onclick=async()=>{const url=$('invite').value;if(!url)return;try{if(navigator.share){await navigator.share({title:'Secrets à deux',text:t('inviteText'),url});return;}await navigator.clipboard.writeText(url);warn(t('copySuccess'));}catch(e){if(e?.name!=='AbortError'){$('invite').focus();$('invite').select();warn(t('copym'));}}};
+$('inviteShare').onclick=async()=>{const url=$('invite').value;if(!url)return;try{if(navigator.share){await navigator.share({title:'Secrets à deux',text:t(state?.mode==='couple'?'duoInviteText':'inviteText'),url});return;}await navigator.clipboard.writeText(url);warn(t('copySuccess'));}catch(e){if(e?.name!=='AbortError'){$('invite').focus();$('invite').select();warn(t('copym'));}}};
 $('start').onclick=()=>send({type:'start'});$('submit').onclick=()=>{let val=$('customText').value.trim()||selected;if(val!==null&&send({type:state.phase==='answer'?'answer':'guess',value:val}))$('submit').disabled=true};$('change').onclick=()=>send({type:'change'});$('skip').onclick=()=>send({type:'skip'});$('next').onclick=()=>send({type:'next'});
 function finishLeave(){if(stopped)return;stopped=true;try{sessionStorage.removeItem(KEY)}catch(_){}if(ws)ws.close();location.href=location.origin+'/'}
 function leave(){if(state&&send({type:'leave'})){setTimeout(finishLeave,1200)}else finishLeave()}
-$('leave').onclick=leave;$('again').onclick=leave;$('enterBtn').disabled=true;$('dailyBtn').disabled=true;$('joinBtn').disabled=true;translations();window.GameAudio?.init();connect();
+$('leave').onclick=leave;$('again').onclick=leave;$('newPrivateDuo').onclick=leave;$('enterBtn').disabled=true;$('dailyBtn').disabled=true;$('joinBtn').disabled=true;translations();window.GameAudio?.init();connect();

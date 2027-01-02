@@ -88,6 +88,13 @@ def set_pair(room, previous=None):
         n=(room['round']+max(0,room['game']-1))%len(order)
     room['round_pair']=(order[n],order[(n+1)%len(order)])
 
+def player_capacity(room):
+    return 2 if room['mode']=='couple' else 12
+
+def ready_to_play(room):
+    n=len(room['players'])
+    return (n==2 if room['mode']=='couple' else 2<=n<=player_capacity(room)) and all(online(p) for p in room['players'].values())
+
 def match_length(room):
     fmt = room.get('format', 'classic')
     n = len(room['players'])
@@ -202,7 +209,7 @@ def action_revision(room):
 
 def view(room, me):
     data = {'type':'state','room':room['code'],'join_code':room['join_code'],'mode':room['mode'],'host':room['host'], 'you':me,
-        'phase':room['phase'],'format':room.get('format','classic'),'planned_total':match_length(room),'game':room['game'],'interrupted':bool(room.get('interrupted')),'departure':room.get('departure'),'revision':action_revision(room),'daily':room.get('daily',False),'premium':room['premium'],'premium_preview':room['premium_preview'],'premium_variant':room['premium_variant'],'premium_unlocked':room.get('premium_unlocked',False),'round':min(room['round']+1,len(room['questions'])),'total':len(room['questions']),
+        'phase':room['phase'],'capacity':player_capacity(room),'duo_sealed':bool(room.get('duo_sealed')),'format':room.get('format','classic'),'planned_total':match_length(room),'game':room['game'],'interrupted':bool(room.get('interrupted')),'departure':room.get('departure'),'revision':action_revision(room),'daily':room.get('daily',False),'premium':room['premium'],'premium_preview':room['premium_preview'],'premium_variant':room['premium_variant'],'premium_unlocked':room.get('premium_unlocked',False),'round':min(room['round']+1,len(room['questions'])),'total':len(room['questions']),
         'players':[{'id':i,'name':p['name'],'score':p['score'],'guesses':p['guesses'],'correct':p['correct'],'ready':i in room['ready'],'premium_ready':i in room['premium_ready'],'online':online(p)} for i,p in room['players'].items()]}
     if room['phase'] in ('answer','guess','reveal'):
         a,g = pair(room); card = room['questions'][room['round']]; content=localize(card,room['players'][me]['lang'])
@@ -300,7 +307,7 @@ async def ws_route(request):
                     fmt = obj.get('format', 'classic')
                     if not isinstance(fmt,str) or fmt not in FORMATS: await err('Format de partie inconnu.'); continue
                     rid = token(16); pid = token(12)
-                    room = {'code':rid,'join_code':new_join_code(rooms),'mode':mode,'format':fmt,'reactions':{},'host':pid,'players':{},'phase':'lobby','game':0,'ready':set(),'premium_ready':set(),'premium':False,'premium_variant':'mixed','premium_preview':app[PREMIUM_PREVIEW],'premium_unlocked':False,'guesses':0,'correct':0,'skipped':0,'round':0,'questions':[],'seen_in_room':set(),'daily':obj.get('daily') is True, 'secret':None,'result':None,'active':now}
+                    room = {'code':rid,'join_code':new_join_code(rooms),'mode':mode,'duo_sealed':False,'format':fmt,'reactions':{},'host':pid,'players':{},'phase':'lobby','game':0,'ready':set(),'premium_ready':set(),'premium':False,'premium_variant':'mixed','premium_preview':app[PREMIUM_PREVIEW],'premium_unlocked':False,'guesses':0,'correct':0,'skipped':0,'round':0,'questions':[],'seen_in_room':set(),'daily':obj.get('daily') is True, 'secret':None,'result':None,'active':now}
                     rooms[rid]=room; player=pid
                     room['players'][pid]={'name':name,'token':token(),'score':0,'guesses':0,'correct':0,'ws':ws,'lang':valid_lang(obj.get('lang')),'history':clean_history(obj.get('history')),'wallet_id':initial_wallet}
                 else:
@@ -311,7 +318,9 @@ async def ws_route(request):
                         name=cleaned(obj.get('name'),24)
                         if not name or obj.get('adult') is not True: await err('Indique ton nom et confirme avoir 18 ans.'); continue
                         if candidate['phase']!='lobby': await err('La partie a déjà commencé.'); continue
-                        if len(candidate['players']) >= (2 if candidate['mode']=='couple' else 12): await err('La partie est complète.'); continue
+                        if len(candidate['players']) >= player_capacity(candidate): await err('La partie est complète.'); continue
+                        if candidate['mode']=='couple' and candidate.get('duo_sealed'):
+                            await err('Ce salon privé est fermé. Crée une nouvelle partie à deux.'); continue
                         if any(p['name'].casefold()==name.casefold() for p in candidate['players'].values()): await err('Ce prénom est déjà utilisé.'); continue
                         player=token(12); room=candidate; room['players'][player]={'name':name,'token':token(),'score':0,'guesses':0,'correct':0,'ws':ws,'lang':valid_lang(obj.get('lang')),'history':clean_history(obj.get('history')),'wallet_id':initial_wallet}
                     else:
@@ -321,6 +330,7 @@ async def ws_route(request):
                         if live: p['wallet_id']=initial_wallet
                         elif wallet and not p.get('wallet_id'): p['wallet_id']=initial_wallet
                         if previous and previous is not ws and not previous.closed: await previous.close(code=1000)
+                if room['mode']=='couple' and len(room['players'])==2:room['duo_sealed']=True
                 if live:room['players'][player]['wallet_auth']=obj.get('wallet_token') if initial_wallet else None
                 await refresh_premium(room,wallet)
                 room['active']=now
@@ -350,7 +360,7 @@ async def ws_route(request):
                 if reactions.get(player)==value: reactions.pop(player,None)
                 else: reactions[player]=value
             elif kind=='start' and phase=='lobby' and player==room['host']:
-                if len(room['players'])<2 or any(not p['ws'] or p['ws'].closed for p in room['players'].values()): await err('Attends que tous les joueurs soient connectés.'); continue
+                if not ready_to_play(room): await err('Attends ton partenaire.' if room['mode']=='couple' else 'Attends que tous les joueurs soient connectés.'); continue
                 start_match(room, daily=room.get("daily",False))
             elif kind in ('wallet_attach','wallet_refresh','wallet_detach') and (phase in ('lobby','finished') or live):
                 if not wallet:
@@ -391,12 +401,12 @@ async def ws_route(request):
                     room['premium_ready'].add(player); room['ready'].discard(player)
                 else:
                     room['premium_ready'].discard(player)
-                if len(room['players'])>=2 and all(online(p) for p in room['players'].values()) and room['premium_ready']==set(room['players']):
+                if ready_to_play(room) and room['premium_ready']==set(room['players']):
                     start_match(room,premium=True)
             elif kind=='rematch_ready' and phase=='finished' and obj.get('game')==room['game']:
                 if obj.get('ready') is False: room['ready'].discard(player)
                 else: room['ready'].add(player); room['premium_ready'].discard(player)
-                if len(room['players'])>=2 and all(online(p) for p in room['players'].values()) and room['ready']==set(room['players']):
+                if ready_to_play(room) and room['ready']==set(room['players']):
                     start_match(room, daily=False)
             elif kind=='change' and phase=='answer' and player==pair(room)[0]:
                 histories=[p['history'] for p in room['players'].values()]
@@ -478,7 +488,7 @@ async def asset(request):
     return web.FileResponse(BASE/'static'/name)
 async def health(request):
     gate=request.app.get(LIVE_GATEWAY)
-    return web.json_response({'ok':True,'version':'2.15-complicite-live','premium_preview':request.app[PREMIUM_PREVIEW],'wallet_demo':WALLET in request.app and gate is None,'wallet_storage':'postgres' if request.app.get(WALLET) and request.app[WALLET].postgres else 'temporary','stripe_test':STRIPE_TEST in request.app or bool(gate and gate.mode=="staging" and gate.checkout),'payments_live':bool(gate and gate.mode=="production" and gate.new_sales),'release_mode':gate.mode if gate else "demo"})
+    return web.json_response({'ok':True,'version':'2.16-duo-prive','premium_preview':request.app[PREMIUM_PREVIEW],'wallet_demo':WALLET in request.app and gate is None,'wallet_storage':'postgres' if request.app.get(WALLET) and request.app[WALLET].postgres else 'temporary','stripe_test':STRIPE_TEST in request.app or bool(gate and gate.mode=="staging" and gate.checkout),'payments_live':bool(gate and gate.mode=="production" and gate.new_sales),'release_mode':gate.mode if gate else "demo"})
 
 def wallet_status_response(app,data):
     return {**data,"stripe_test":STRIPE_TEST in app,"wallet_storage":"postgres" if app[WALLET].postgres else "temporary"}
