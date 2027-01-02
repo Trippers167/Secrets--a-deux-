@@ -16,6 +16,8 @@ ROOMS = web.AppKey("rooms", dict)
 SOCKETS = web.AppKey("sockets", set)
 PREMIUM_PREVIEW = web.AppKey("premium_preview", bool)
 PUBLIC_BETA = web.AppKey("public_beta", bool)
+from growth_metrics import GrowthMetrics, room_event, source
+GROWTH = web.AppKey("growth", GrowthMetrics)
 from wallet import WalletStore, WalletError
 try:
     import psycopg
@@ -70,6 +72,7 @@ def trim_rooms(rooms):
     now = time.monotonic()
     for key, room in list(rooms.items()):
         if now - room['active'] > TTL:
+            if room['phase'] in ('answer','guess','reveal'): room_event(room, 'match_interrupted')
             for p in room['players'].values():
                 if p['ws'] and not p['ws'].closed: asyncio.create_task(p['ws'].close(code=1001))
             del rooms[key]
@@ -108,11 +111,13 @@ def advance_round(room):
     previous=pair(room)
     room['round']+=1;room['secret']=room['result']=None
     room['phase']='finished' if room['round']>=len(room['questions']) else 'answer'
+    if room['phase']=='finished': room_event(room,'match_completed')
     if room['phase']=='answer':
         set_pair(room,previous)
         mark_seen(room,room['questions'][room['round']]['id'])
 
 def back_to_lobby(room):
+    if room['phase'] in ('answer','guess','reveal'): room_event(room,'match_interrupted')
     room.update(reactions={},phase='lobby',interrupted=True,premium=False,daily=False,round=0,questions=[],secret=None,result=None,guesses=0,correct=0,skipped=0)
     room.pop('round_pair',None);room.pop('departure',None)
     room['ready'].clear();room['premium_ready'].clear();room['seen_in_room'].clear()
@@ -125,6 +130,7 @@ def mark_seen(room, qid):
         p["history"] = clean_history(p["history"]+[qid])
 
 def start_match(room, daily=False, premium=False):
+    rematch=room["phase"]=="finished"
     room.pop("interrupted",None)
     room.pop("departure",None)
     room["game"] += 1
@@ -148,6 +154,9 @@ def start_match(room, daily=False, premium=False):
     room["phase"] = "answer"
     set_pair(room)
     mark_seen(room, room["questions"][0]["id"])
+    room_event(room,"match_started")
+    room_event(room,"player_seats_started",len(room["players"]))
+    if rematch: room_event(room,"rematch_started")
 
 def continue_free_if_pack_lost(room):
     if not room['premium'] or room['premium_unlocked'] or room['phase'] not in ('answer','guess','reveal'):
@@ -247,6 +256,7 @@ async def remove_players(rooms,room,departing,wallet):
         del room['players'][pid]
         room['ready'].discard(pid);room['premium_ready'].discard(pid);room.get('reactions',{}).pop(pid,None)
     if not room['players']:
+        if phase in ('answer','guess','reveal'): room_event(room,'match_interrupted')
         rooms.pop(room['code'],None);return
     if room['host'] in departing:
         room['host']=next((i for i,p in room['players'].items() if online(p)),next(iter(room['players'])))
@@ -309,6 +319,9 @@ async def ws_route(request):
                     if not isinstance(fmt,str) or fmt not in FORMATS: await err('Format de partie inconnu.'); continue
                     rid = token(16); pid = token(12)
                     room = {'code':rid,'join_code':new_join_code(rooms),'mode':mode,'duo_sealed':False,'format':fmt,'reactions':{},'host':pid,'players':{},'phase':'lobby','game':0,'ready':set(),'premium_ready':set(),'premium':False,'premium_variant':'mixed','premium_preview':app[PREMIUM_PREVIEW],'premium_unlocked':False,'guesses':0,'correct':0,'skipped':0,'round':0,'questions':[],'seen_in_room':set(),'daily':obj.get('daily') is True, 'secret':None,'result':None,'active':now}
+                    if GROWTH in app:
+                        room["_growth_metrics"]=app[GROWTH];room["_growth_source"]=source(obj.get("campaign","direct"))
+                        room_event(room,"room_created")
                     rooms[rid]=room; player=pid
                     room['players'][pid]={'name':name,'token':token(),'score':0,'guesses':0,'correct':0,'ws':ws,'lang':valid_lang(obj.get('lang')),'history':clean_history(obj.get('history')),'wallet_id':initial_wallet}
                 else:
@@ -331,6 +344,8 @@ async def ws_route(request):
                         if live: p['wallet_id']=initial_wallet
                         elif wallet and not p.get('wallet_id'): p['wallet_id']=initial_wallet
                         if previous and previous is not ws and not previous.closed: await previous.close(code=1000)
+                if GROWTH in app and kind=='join':
+                    app[GROWTH].record('player_joined',obj.get('campaign','direct'))
                 if room['mode']=='couple' and len(room['players'])==2:room['duo_sealed']=True
                 if live:room['players'][player]['wallet_auth']=obj.get('wallet_token') if initial_wallet else None
                 await refresh_premium(room,wallet)
@@ -463,7 +478,7 @@ async def security(request, handler):
         response.headers.update({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "+connect+frame+"; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"})
         if request.app[PUBLIC_BETA]:
             response.headers['Content-Security-Policy']=response.headers['Content-Security-Policy'].replace(' https://fonts.googleapis.com','').replace(' https://fonts.gstatic.com',' data:')
-            if request.match_info.get('name') in ('beta-fonts.css','heart.webp','heart-icon.png','logo.svg','circulation.json','heart-cutaway.svg') and response.status==200:
+            if request.match_info.get('name') in ('beta-fonts.css','heart.webp','heart-icon.png','logo.svg','circulation.json','heart-cutaway.svg','beta-social.jpg') and response.status==200:
                 response.headers['Cache-Control']='public, max-age=86400'
     return response
 
@@ -471,6 +486,21 @@ async def index(request):
     if request.app[PUBLIC_BETA]:
         page=(BASE/'static'/'index.html').read_text()
         page=page.replace('<html lang="fr">','<html lang="fr" data-release-mode="beta">')
+        if GROWTH in request.app:
+            if request.method=='GET': request.app[GROWTH].record('page_request',request.query.get('src','direct'))
+            page=page.replace('data-release-mode="beta"','data-release-mode="beta" data-growth="on"')
+        seo=''.join([
+            '<meta name="description" content="Secrets à Deux : jeu gratuit de complicité pour adultes, en couple ou entre amis. Jouez à distance sans compte, en français, anglais ou espagnol.">',
+            '<link rel="canonical" href="https://secrets-a-deux-beta.onrender.com/">',
+            '<meta property="og:type" content="website">',
+            '<meta property="og:title" content="Secrets à Deux — Le défi de la complicité">',
+            '<meta property="og:description" content="Devinez vos réponses secrètes. En couple ou entre amis, même à distance. Bêta gratuite · 18+ · sans compte.">',
+            '<meta property="og:url" content="https://secrets-a-deux-beta.onrender.com/">',
+            '<meta property="og:locale" content="fr_CA">',
+            '<meta property="og:image" content="https://secrets-a-deux-beta.onrender.com/beta-social.jpg">',
+            '<meta property="og:image:alt" content="Secrets à Deux, cœur rouge sur fond bordeaux">',
+            '<meta name="twitter:card" content="summary_large_image">'])
+        page=page.replace('</head>',seo+'</head>')
         start=page.index('<link href="https://fonts.googleapis.com/')
         end=page.index('>',start)+1
         page=page[:start]+'<link rel="stylesheet" href="/beta-fonts.css">'+page[end:]
@@ -504,7 +534,7 @@ async def index(request):
     page=page.replace('<html lang="fr">','<html lang="fr" data-wallet-mode="production" data-release-mode="'+("staging" if staging else "production")+'">').replace('</head>',meta+'</head>').replace('src="/wallet.js"','src="/wallet-live.js"')
     return web.Response(text=page,content_type='text/html')
 async def beta_privacy(request):
-    return web.FileResponse(BASE/"static"/"beta-privacy.html")
+    return web.FileResponse(BASE/"static"/("beta-privacy-growth.html" if GROWTH in request.app else "beta-privacy.html"))
 
 async def staging_notice(request):
     if request.app.get(LIVE_GATEWAY) is None or request.app[LIVE_GATEWAY].mode!="staging":raise web.HTTPNotFound()
@@ -515,7 +545,7 @@ async def staging_notice(request):
 async def asset(request):
     name=request.match_info['name']
     if request.app[PUBLIC_BETA]:
-        if name=='beta-fonts.css':return web.FileResponse(BASE/'static'/name)
+        if name in ('beta-fonts.css','beta-social.jpg'):return web.FileResponse(BASE/'static'/name)
         if name in ('wallet.js','wallet-live.js','admin.js'):raise web.HTTPNotFound()
     if name=='wallet-live.js' and LIVE_GATEWAY in request.app:return web.FileResponse(BASE/'static'/'wallet-live.js')
     if name=='wallet.js' and LIVE_GATEWAY in request.app:raise web.HTTPNotFound()
@@ -621,6 +651,18 @@ async def cleanup_rooms(app):
         task.cancel()
         await asyncio.gather(task,return_exceptions=True)
 
+async def cleanup_growth(app):
+    async def report():
+        while True:
+            await asyncio.sleep(60)
+            app[GROWTH].flush()
+    task=asyncio.create_task(report())
+    try: yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task,return_exceptions=True)
+        app[GROWTH].flush()
+
 async def shutdown(app):
     for ws in list(app[SOCKETS]): await ws.close(code=1001)
 
@@ -634,6 +676,8 @@ def make_app(premium_preview=None, wallet_path=None):
     production=os.getenv("APP_ENV") in ("production","staging")
     beta=os.getenv("APP_ENV")=="beta"
     app[PUBLIC_BETA]=beta
+    if beta and os.getenv("BETA_GROWTH_METRICS")=="1":
+        app[GROWTH]=GrowthMetrics();app.cleanup_ctx.append(cleanup_growth)
     if beta:
         if premium_preview or wallet_path is not None or any(v for k,v in os.environ.items() if k.startswith(("WALLET_","STRIPE_","LIVE_","STAGING_"))):
             raise ValueError("Public beta must not have wallet, Stripe, or release credentials")

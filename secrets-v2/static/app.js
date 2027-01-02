@@ -60,6 +60,10 @@ let lang='fr';try{let k=localStorage.getItem(LANGUAGE);if(dict[k])lang=k}catch(_
 const t=k=>dict[lang][k]??dict.fr[k]??k;
 const linkParams=new URLSearchParams(location.hash.slice(1));
 const roomFromLink=linkParams.get('room');
+const growthEnabled=document.documentElement.dataset.growth==='on';
+const campaignSources=new Set(['direct','tiktok','youtube','facebook','instagram','press','invite','challenge','other']);
+const rawCampaign=new URLSearchParams(location.search).get('src')||'direct';
+const campaign=campaignSources.has(rawCampaign)?rawCampaign:'other';
 const challengeMode=linkParams.get('challenge');
 const challengeFormat=linkParams.get('format');
 const isChallenge=!roomFromLink&&['couple','friends'].includes(challengeMode)&&Object.hasOwn(formatNames,challengeFormat);
@@ -112,7 +116,7 @@ window.addEventListener('offline',()=>{if(stopped)return;disconnected();if(ws&&!
 window.addEventListener('online',()=>{if(stopped)return;retry=500;connect()});
 
 if(roomFromLink){$('modes').hidden=true;$('dailyCard').hidden=true;$('manualJoin').hidden=true;}
-function enter(isDaily,manual=false){warn('');const code=$('joinCode').value.toUpperCase().replace(/[\s-]/g,'');if(manual&&!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/.test(code)){warn(t('badCode'));$('joinCode').focus();return;}for(const id of ['enterBtn','dailyBtn','joinBtn'])if($(id))$(id).disabled=true;const obj={name:$('name').value,adult:$('adult').checked,history,lang,wallet_token:window.GameWallet?.getToken()};const ok=roomFromLink?send({type:'join',room:roomFromLink,...obj}):manual?send({type:'join',code,...obj}):send({type:'create',mode:document.querySelector('input[name=mode]:checked').value,daily:isDaily,format:isChallenge?challengeFormat:'classic',...obj});if(!ok)for(const id of ['enterBtn','dailyBtn','joinBtn'])$(id).disabled=false;}
+function enter(isDaily,manual=false){warn('');const code=$('joinCode').value.toUpperCase().replace(/[\s-]/g,'');if(manual&&!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/.test(code)){warn(t('badCode'));$('joinCode').focus();return;}for(const id of ['enterBtn','dailyBtn','joinBtn'])if($(id))$(id).disabled=true;const obj={name:$('name').value,adult:$('adult').checked,history,lang,wallet_token:window.GameWallet?.getToken(),...(growthEnabled?{campaign}: {})};const ok=roomFromLink?send({type:'join',room:roomFromLink,...obj}):manual?send({type:'join',code,...obj}):send({type:'create',mode:document.querySelector('input[name=mode]:checked').value,daily:isDaily,format:isChallenge?challengeFormat:'classic',...obj});if(!ok)for(const id of ['enterBtn','dailyBtn','joinBtn'])$(id).disabled=false;}
 $('enter').onsubmit=e=>{e.preventDefault();enter(false,e.submitter===$('joinBtn'))};$('dailyBtn').onclick=()=>{if($('enter').reportValidity())enter(true)};$('joinCode').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(!$('joinBtn').disabled&&$('enter').reportValidity())enter(false,true);}};
 function drawPlayers(){const box=$('players');box.replaceChildren();for(const p of state.players){const tile=document.createElement('span');tile.className='score-chip'+(p.online?'':' offline');const strong=document.createElement('b');strong.textContent=p.name+(p.id===state.you?t('me'):'');const small=document.createElement('span');small.textContent=(p.online?'● ':'○ ')+p.score+' pts';small.title=t(p.online?'on':'off');tile.append(strong,small);box.append(tile);}}
 const playerName=id=>state.players.find(p=>p.id===id)?.name||'';
@@ -169,7 +173,7 @@ function renderLobby(host){
  $('matchFormat').disabled=!host||!connected||closed;
  $('formatDetail').textContent=state.planned_total+' '+t('planned');
  for(const id of ['inviteCodePanel','inviteShare','copy','invite'])$(id).hidden=!openInvite;
- $('invite').value=openInvite?location.origin+'/#room='+encodeURIComponent(state.room):'';
+ $('invite').value=openInvite?location.origin+(growthEnabled?'/?src=invite#room=':'/#room=')+encodeURIComponent(state.room):'';
  $('roomCodeOut').value=openInvite&&state.join_code?state.join_code.slice(0,5)+'-'+state.join_code.slice(5):'';
  $('inviteCodeLabel').textContent=t(duo?'duoCode':'roomCode');
  $('inviteCodeHelp').textContent=t(duo?'duoCodeHelp':'codeHelp');
@@ -228,7 +232,7 @@ function prepareResultCard(s){
  c.fillStyle='#d3a9ba';c.font='24px system-ui, sans-serif';c.fillText('18+ · '+t('resultTitle'),540,1660);
  canvas.toBlob(blob=>{if(cardKey===key)cardBlob=blob},'image/png');
 }
-function challengeURL(){const params=new URLSearchParams({challenge:state.mode,format:state.format||'classic'});return location.origin+'/#'+params.toString();}
+function challengeURL(){const params=new URLSearchParams({challenge:state.mode,format:state.format||'classic'});return location.origin+(growthEnabled?'/?src=challenge#':'/#')+params.toString();}
 function sharedText(){const s=state.summary;return '♥ Secrets à deux · '+t('complicity')+' '+s.percent+'% ('+s.correct+'/'+s.guesses+')\n'+t('shareHeadline')+'\n'+challengeURL()}
 $('shareResult').onclick=async()=>{
  if(state?.phase!=='finished'||state.summary.percent===null)return;
