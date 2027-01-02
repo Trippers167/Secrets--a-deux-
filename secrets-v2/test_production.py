@@ -341,6 +341,11 @@ class OwnerAdminAccess(AioHTTPTestCase):
         ledger=SimpleNamespace(db=None,verified_user=lambda x:x!=self.revoked)
         gateway=ProductionGateway(ledger,Identity(),None,"https://sad-staging.example.test",False,mode="staging")
         self.admin=OwnerAdmin(gateway,self.owner,"https://auth.example.test/neondb/auth")
+        self.admin.mfa=SimpleNamespace(
+            status=lambda:{"enrolled":True},
+            permits=lambda token,proof:token=="owner" and proof=="fixture-proof",
+            enroll_secret=lambda code:{"secret":"fixture-only"},
+            verify=lambda token,code,bootstrap:{"proof":"fixture-proof","expires_in":600})
         self.admin.overview=lambda page:(self.overview_calls.append(page) or {"mode":"staging","page":page})
         self.admin.freeze=lambda target,reason:(self.freeze_calls.append((target,reason)) or {"frozen":True})
         app=web.Application(client_max_size=4096);self.admin.mount(app);return app
@@ -352,11 +357,14 @@ class OwnerAdminAccess(AioHTTPTestCase):
             self.assertEqual(r.status,403)
             self.assertEqual((await r.json())["error"],"admin_denied")
         self.assertEqual(self.overview_calls,[])
-        r=await self.client.get("/api/admin/overview?page=2",headers={"Authorization":"Bearer owner"})
+        r=await self.client.get("/api/admin/overview",headers={"Authorization":"Bearer owner"})
+        self.assertEqual(r.status,403);self.assertEqual((await r.json())["error"],"mfa_required")
+        self.assertEqual(self.overview_calls,[])
+        r=await self.client.get("/api/admin/overview?page=2",headers={"Authorization":"Bearer owner","X-Admin-MFA":"fixture-proof"})
         self.assertEqual(r.status,200);self.assertEqual(self.overview_calls,[2])
         self.assertEqual(r.headers["Cache-Control"],"no-store")
         for q in ("-1","1001","abc","9%20OR%201"):
-            r=await self.client.get("/api/admin/overview?page="+q,headers={"Authorization":"Bearer owner"})
+            r=await self.client.get("/api/admin/overview?page="+q,headers={"Authorization":"Bearer owner","X-Admin-MFA":"fixture-proof"})
             self.assertEqual(r.status,400)
     async def test_freeze_protected_by_owner_origin_and_confirmation(self):
         body={"target":self.player,"reason":"security_review","confirm":True}
@@ -364,7 +372,7 @@ class OwnerAdminAccess(AioHTTPTestCase):
         for token in ("invalid","player"):
             r=await self.client.post("/api/admin/freeze",json=body,headers={"Authorization":"Bearer "+token,"Origin":origin})
             self.assertEqual(r.status,403)
-        h={"Authorization":"Bearer owner","Origin":origin}
+        h={"Authorization":"Bearer owner","Origin":origin,"X-Admin-MFA":"fixture-proof"}
         r=await self.client.post("/api/admin/freeze",json=body,headers={**h,"Origin":"https://evil.example"});self.assertEqual(r.status,403)
         r=await self.client.post("/api/admin/freeze",json={**body,"confirm":False},headers=h);self.assertEqual(r.status,400)
         self.assertEqual(self.freeze_calls,[])
@@ -399,3 +407,61 @@ class OwnerAdminDatabase(Fixtures,unittest.TestCase):
         self.assertGreaterEqual(overview["counts"]["frozen"],1)
         self.assertIn("audits",overview)
         self.assertNotIn("email",str(overview))
+
+class AdminMFAPrimitive(unittest.TestCase):
+    def test_rfc_hotp_vector_and_counter(self):
+        from admin_mfa import hotp,match_counter
+        seed=b"12345678901234567890"
+        self.assertEqual(hotp(seed,0),"755224")
+        self.assertEqual(hotp(seed,1),"287082")
+        self.assertEqual(hotp(seed,2),"359152")
+        self.assertEqual(match_counter(seed,"287082",30,-1),1)
+        self.assertIsNone(match_counter(seed,"287082",30,1))
+        self.assertIsNone(match_counter(seed,"359152",0,-1))
+        self.assertIsNone(match_counter(seed," 287082",30,-1))
+
+@unittest.skipUnless(safe_ci(),"isolated Postgres CI required")
+class AdminMFADatabase(Fixtures,unittest.TestCase):
+    def setUp(self):
+        from admin_mfa import AdminMFA
+        from pathlib import Path
+        self.fixture()
+        self.ledger.db.executescript((Path(__file__).parent/"admin_mfa_schema.sql").read_text())
+        self.now=1800000000
+        self.root="fixture-root-only-for-automated-testing"
+        self.bootstrap="fixture-bootstrap-only"
+        self.make=lambda:AdminMFA(self.ledger.db,self.user,"staging",self.root,self.bootstrap,clock=lambda:self.now)
+        self.mfa=self.make()
+    def tearDown(self):self.clean()
+    def test_setup_replay_proof_expiry_and_restart(self):
+        from admin_mfa import hotp
+        self.assertFalse(self.mfa.status()["enrolled"])
+        with self.assertRaisesRegex(WalletError,"mfa_setup_denied"):self.mfa.enroll_secret("invalid")
+        secret=self.mfa.enroll_secret(self.bootstrap)
+        self.assertEqual(len(secret["secret"]),32)
+        counter=self.now//30
+        code=hotp(self.mfa.seed,counter)
+        with self.assertRaisesRegex(WalletError,"mfa_code_invalid"):self.mfa.verify("jwt-one",code)
+        reply=self.mfa.verify("jwt-one",code,self.bootstrap)
+        proof=reply["proof"]
+        self.assertTrue(self.mfa.status()["enrolled"])
+        self.assertFalse(self.mfa.status()["setup_available"])
+        self.assertTrue(self.make().permits("jwt-one",proof)) # durability
+        self.assertFalse(self.mfa.permits("jwt-other",proof))
+        self.assertFalse(self.mfa.permits("jwt-one",proof+"x"))
+        with self.assertRaisesRegex(WalletError,"mfa_already_enrolled"):self.make().enroll_secret(self.bootstrap)
+        with self.assertRaisesRegex(WalletError,"mfa_code_invalid"):self.make().verify("jwt-one",code)
+        self.now+=300
+        fresh=self.make().verify("jwt-one",hotp(self.mfa.seed,self.now//30))["proof"]
+        self.assertFalse(self.mfa.permits("jwt-one",proof))
+        self.assertTrue(self.mfa.permits("jwt-one",fresh))
+        self.now+=600
+        self.assertFalse(self.mfa.permits("jwt-one",fresh))
+    def test_attempt_budget_persists_and_no_secret_stored(self):
+        for _ in range(5):
+            with self.assertRaisesRegex(WalletError,"mfa_setup_denied"):self.make().enroll_secret("invalid")
+        with self.assertRaisesRegex(WalletError,"mfa_rate_limit"):self.make().enroll_secret(self.bootstrap)
+        self.now+=300
+        self.assertIn("secret",self.make().enroll_secret(self.bootstrap))
+        row=self.ledger.db.execute("SELECT * FROM live_wallet.admin_mfa WHERE user_id=?",(self.user,)).fetchone()
+        self.assertEqual(set(row),{"user_id","enrolled","last_counter","attempt_window","attempts"})
