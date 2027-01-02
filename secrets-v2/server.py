@@ -428,7 +428,7 @@ async def asset(request):
     return web.FileResponse(BASE/'static'/name)
 async def health(request):
     gate=request.app.get(LIVE_GATEWAY)
-    return web.json_response({'ok':True,'version':'2.12-continuite-multijoueur','premium_preview':request.app[PREMIUM_PREVIEW],'wallet_demo':WALLET in request.app and gate is None,'wallet_storage':'postgres' if request.app.get(WALLET) and request.app[WALLET].postgres else 'temporary','stripe_test':STRIPE_TEST in request.app or bool(gate and gate.mode=="staging" and gate.checkout),'payments_live':bool(gate and gate.mode=="production" and gate.new_sales),'release_mode':gate.mode if gate else "demo"})
+    return web.json_response({'ok':True,'version':'2.13-audio-mobile','premium_preview':request.app[PREMIUM_PREVIEW],'wallet_demo':WALLET in request.app and gate is None,'wallet_storage':'postgres' if request.app.get(WALLET) and request.app[WALLET].postgres else 'temporary','stripe_test':STRIPE_TEST in request.app or bool(gate and gate.mode=="staging" and gate.checkout),'payments_live':bool(gate and gate.mode=="production" and gate.new_sales),'release_mode':gate.mode if gate else "demo"})
 
 def wallet_status_response(app,data):
     return {**data,"stripe_test":STRIPE_TEST in app,"wallet_storage":"postgres" if app[WALLET].postgres else "temporary"}
