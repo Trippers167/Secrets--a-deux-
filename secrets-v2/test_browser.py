@@ -84,7 +84,15 @@ try:
         expect(b.locator('#instruction')).to_contain_text('Devine sa réponse')
         expect(b.locator('#question')).to_have_text(question_before)
         expect(a.locator('#roomInfo')).not_to_contain_text('Un joueur est hors ligne')
-        b.locator('#options button').nth(1).click();b.locator('#submit').click();expect(a.locator('#result')).to_contain_text('+10 points');expect(b.locator('#result')).to_contain_text('+10 points');expect(a.locator('#players')).to_contain_text('10 pts');a.locator('#next').click();expect(b.locator('#instruction')).to_contain_text('Réponds en secret')
+        b.locator('#options button').nth(1).click();b.locator('#submit').click();expect(a.locator('#result')).to_contain_text('+10 points');expect(b.locator('#result')).to_contain_text('+10 points');expect(a.locator('#players')).to_contain_text('10 pts')
+        expect(a.locator('#reactions')).to_be_visible()
+        b.locator('[data-reaction="heart"]').click()
+        expect(a.locator('[data-reaction="heart"] span')).to_have_text('1')
+        expect(b.locator('[data-reaction="heart"]')).to_have_attribute('aria-pressed','true')
+        b.locator('[data-reaction="clap"]').click()
+        expect(a.locator('[data-reaction="heart"] span')).to_have_text('0')
+        expect(a.locator('[data-reaction="clap"] span')).to_have_text('1')
+        a.locator('#next').click();expect(a.locator('#reactions')).not_to_be_visible();expect(b.locator('#instruction')).to_contain_text('Réponds en secret')
         # Play the remaining turns by using the skip option, then verify card/rematch.
         for i in range(2,9):
             asker=b if i%2==0 else a
@@ -100,11 +108,27 @@ try:
         with a.expect_download() as d:
             a.locator('#downloadResult').click()
         assert d.value.suggested_filename.endswith('.png')
-        assert Path(d.value.path()).read_bytes().startswith(b'\x89PNG')
+        raw=Path(d.value.path()).read_bytes()
+        assert raw.startswith(b'\x89PNG')
+        import struct
+        assert struct.unpack('>II',raw[16:24])==(1080,1920)
+        shared=a.evaluate('sharedText()')
+        assert '#challenge=couple&format=classic' in shared and 'Alex' not in shared and 'Sam' not in shared and '#room=' not in shared
         a.locator('#rematch').click();expect(a.locator('#rematchStatus')).to_contain_text('1 / 2')
         b.locator('#rematch').click();expect(a.locator('#roundNo')).to_contain_text('1 / 8')
         expect(b.locator('#instruction')).to_contain_text('Réponds en secret')
         expect(a.locator('#players')).not_to_contain_text('10 pts')
+        challenge=browser.new_context(viewport={'width':360,'height':800},is_mobile=True,has_touch=True).new_page()
+        challenge.goto(url+'/#challenge=friends&format=express')
+        expect(challenge.locator('#challengeNotice')).to_be_visible()
+        expect(challenge.locator('input[name=mode][value=friends]')).to_be_checked()
+        challenge.locator('#name').fill('Challenge');challenge.locator('#adult').check()
+        challenge.locator('#enterBtn').click()
+        expect(challenge.locator('#matchFormat')).to_have_value('express')
+        challenge.locator('#matchFormat').select_option('circle')
+        expect(challenge.locator('#formatDetail')).to_contain_text('2')
+        challenge.locator('#leave').click()
+        challenge.context.close()
         # Fresh contexts: open the same home address independently, without sharing a URL.
         c3=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
         c4=browser.new_context(viewport={'width':360,'height':800},is_mobile=True,has_touch=True)

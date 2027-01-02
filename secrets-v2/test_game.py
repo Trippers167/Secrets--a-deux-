@@ -21,6 +21,55 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
         a=await self.socket();await a.send_json({'type':'create','name':'Alex','mode':mode,'adult':True});sess=await self.until(a,'session');await self.until(a,'state','lobby');return a,sess
     async def join(self,room,name='Sam'):
         b=await self.socket();await b.send_json({'type':'join','room':room,'name':name,'adult':True});sess=await self.until(b,'session');await self.until(b,'state','lobby');return b,sess
+    async def test_social_formats_and_reactions(self):
+        a,sa=await self.create('friends');b,sb=await self.join(sa['room'],'Sam');c,sc=await self.join(sa['room'],'Charlie')
+        clients=[a,b,c]
+        await b.send_json({'type':'format','format':'circle'});await self.until(b,'error')
+        await a.send_json({'type':'format','format':'invalid'});await self.until(a,'error')
+        await a.send_json({'type':'format','format':'circle'})
+        for w in clients:
+            for _ in range(20):
+                st=await self.until(w,'state','lobby')
+                if st['format']=='circle':break
+            self.assertEqual(st['format'],'circle');self.assertEqual(st['planned_total'],3)
+        await a.send_json({'type':'start'});states=[await self.until(w,'state','answer') for w in clients]
+        self.assertEqual(states[0]['total'],3)
+        first=states[0];seen={first['question_id']}
+        await c.send_json({'type':'react','value':'heart','revision':first['revision']});await self.until(c,'error')
+        await a.send_json({'type':'answer','value':0});[await self.until(w,'state','guess') for w in clients]
+        await b.send_json({'type':'guess','value':0});states=[await self.until(w,'state','reveal') for w in clients]
+        rev=states[0]['revision']
+        await c.send_json({'type':'react','value':'free text','revision':rev});await self.until(c,'error')
+        await c.send_json({'type':'react','value':'heart','revision':'stale'});await self.until(c,'error')
+        await c.send_json({'type':'react','value':'heart','revision':rev});states=[await self.until(w,'state','reveal') for w in clients]
+        self.assertEqual(states[0]['reactions']['heart'],1);self.assertIsNone(states[0]['my_reaction']);self.assertEqual(states[2]['my_reaction'],'heart')
+        await c.send_json({'type':'react','value':'clap','revision':rev});states=[await self.until(w,'state','reveal') for w in clients]
+        self.assertEqual(states[0]['reactions']['heart'],0);self.assertEqual(states[0]['reactions']['clap'],1)
+        await c.send_json({'type':'react','value':'clap','revision':rev});states=[await self.until(w,'state','reveal') for w in clients]
+        self.assertEqual(sum(states[0]['reactions'].values()),0)
+        await a.send_json({'type':'next'});states=[await self.until(w,'state','answer') for w in clients]
+        self.assertNotIn('reactions',states[0]);self.assertNotIn(states[0]['question_id'],seen);seen.add(states[0]['question_id'])
+        self.assertEqual(states[0]['answerer'],sb['player'])
+        await b.send_json({'type':'skip'});states=[await self.until(w,'state','reveal') for w in clients]
+        self.assertNotIn('reactions',states[0])
+        await c.send_json({'type':'react','value':'heart','revision':states[0]['revision']});await self.until(c,'error')
+        await a.send_json({'type':'next'});states=[await self.until(w,'state','answer') for w in clients]
+        self.assertEqual(states[0]['answerer'],sc['player']);self.assertNotIn(states[0]['question_id'],seen)
+        await c.send_json({'type':'skip'});[await self.until(w,'state','reveal') for w in clients]
+        await a.send_json({'type':'next'});states=[await self.until(w,'state','finished') for w in clients]
+        self.assertEqual(states[0]['summary']['correct'],1);self.assertEqual(states[0]['summary']['skipped'],2);self.assertNotIn('reactions',states[0])
+        for w in clients:await w.send_json({'type':'rematch_ready','game':states[0]['game'],'ready':True})
+        states=[await self.until(w,'state','answer') for w in clients]
+        self.assertEqual(states[0]['format'],'circle');self.assertEqual(states[0]['total'],3)
+
+    async def test_express_challenge_created_with_four_rounds(self):
+        a=await self.socket()
+        await a.send_json({'type':'create','name':'Alex','adult':True,'mode':'couple','format':'express','daily':True})
+        sa=await self.until(a,'session');await self.until(a,'state','lobby')
+        b,sb=await self.join(sa['room']);await a.send_json({'type':'start'})
+        states=[await self.until(w,'state','answer') for w in (a,b)]
+        self.assertEqual(states[0]['format'],'express');self.assertEqual(states[0]['total'],4);self.assertTrue(states[0]['daily'])
+
     async def test_manual_code_join_and_invalid_code(self):
         a, sa = await self.create()
         # A separate host has a different human-readable code.
