@@ -147,7 +147,7 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
             await a.send_json({'type':'next'});sa_2=await self.until(a,'state','answer');await self.until(b,'state','answer');answerer=a if sa_2['answerer']==sa['player'] else b
             await answerer.send_json({'type':'skip'});r=await self.until(a,'state','reveal');await self.until(b,'state','reveal');self.assertTrue(r['result']['skipped']);self.assertNotIn('answer',r['result'])
         await a.send_json({'type':'next'});await self.until(a,'state','finished');final=await self.until(b,'state','finished');self.assertEqual(final['players'][1]['score'],10)
-    async def test_leaving_active_room_preserves_invite_and_hides_secret(self):
+    async def test_private_duo_closed_after_departure_and_hides_secret(self):
         a,sa=await self.create(); b,sb=await self.join(sa['room'])
         await a.send_json({'type':'start'});first=await self.until(a,'state','answer');await self.until(b,'state','answer')
         await a.send_json({'type':'answer','value':'Never reveal me'});await self.until(a,'state','guess');await self.until(b,'state','guess')
@@ -155,11 +155,36 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(lobby['interrupted']);self.assertEqual(lobby['host'],sb['player']);self.assertEqual(lobby['room'],sa['room']);self.assertEqual(lobby['join_code'],first['join_code'])
         self.assertNotIn('Never reveal me',str(lobby));self.assertNotIn('result',lobby);self.assertEqual(len(lobby['players']),1)
         rejected=await self.socket();await rejected.send_json({'type':'resume','room':sa['room'],'player':sa['player'],'token':sa['token']});await self.until(rejected,'error')
-        c,sc=await self.join(sa['room'],'New guest');await self.until(b,'state','lobby')
-        await b.send_json({'type':'start'});second=await self.until(b,'state','answer');await self.until(c,'state','answer')
-        self.assertEqual(second['game'],2);self.assertFalse(second['interrupted']);self.assertNotEqual(second['question_id'],first['question_id']);self.assertEqual(second['players'][0]['score'],0)
-        # A disconnected socket can still reconnect; only explicit leaving invalidates it.
-        await c.close();await self.until(b,'state','answer');c=await self.socket();await c.send_json({'type':'resume','room':sc['room'],'player':sc['player'],'token':sc['token']});await self.until(c,'session');await self.until(c,'state','answer')
+        self.assertTrue(lobby['duo_sealed']);self.assertEqual(lobby['capacity'],2)
+        c=await self.socket()
+        for invitation in ({'room':sa['room']},{'code':first['join_code']}):
+            await c.send_json({'type':'join',**invitation,'name':'New guest','adult':True})
+            self.assertIn('salon privé est fermé',(await self.until(c,'error'))['message'])
+        await b.send_json({'type':'start'});self.assertIn('partenaire',(await self.until(b,'error'))['message'])
+        # A fresh private invitation can still be created, and a temporary
+        # disconnection never releases the reserved place.
+        fresh,sf=await self.create();g,sg=await self.join(sf['room'],'New guest')
+        await fresh.send_json({'type':'start'});await self.until(fresh,'state','answer');await self.until(g,'state','answer')
+        await g.close();await self.until(fresh,'state','answer')
+        await c.send_json({'type':'join','room':sf['room'],'name':'Intruder','adult':True})
+        await self.until(c,'error')
+        g=await self.socket();await g.send_json({'type':'resume','room':sg['room'],'player':sg['player'],'token':sg['token']});await self.until(g,'session');await self.until(g,'state','answer')
+
+    async def test_private_duo_rejects_third_before_start_by_code_and_link(self):
+        a,sa=await self.create();from server import ROOMS
+        code=self.server.app[ROOMS][sa['room']]['join_code']
+        await a.send_json({'type':'start'});self.assertIn('partenaire',(await self.until(a,'error'))['message'])
+        b,sb=await self.join(sa['room'])
+        room=await self.until(a,'state','lobby');self.assertEqual(room['capacity'],2);self.assertTrue(room['duo_sealed'])
+        c=await self.socket()
+        for invitation in ({'room':sa['room']},{'code':code}):
+            await c.send_json({'type':'join',**invitation,'name':'Third','adult':True})
+            self.assertIn('complète',(await self.until(c,'error'))['message'])
+        await b.close();off=await self.until(a,'state','lobby');self.assertEqual(len(off['players']),2)
+        await c.send_json({'type':'join','code':code,'name':'Third','adult':True});self.assertIn('complète',(await self.until(c,'error'))['message'])
+        await a.send_json({'type':'start'});await self.until(a,'error')
+        b=await self.socket();await b.send_json({'type':'resume','room':sb['room'],'player':sb['player'],'token':sb['token']});await self.until(b,'session');await self.until(b,'state','lobby')
+        await a.send_json({'type':'start'});await self.until(a,'state','answer');await self.until(b,'state','answer')
 
     async def test_five_players_departure_preserves_scores_roles_and_privacy(self):
         a,sa=await self.create('friends');b,sb=await self.join(sa['room'],'B');c,sc=await self.join(sa['room'],'C');d,sd=await self.join(sa['room'],'D');e,se=await self.join(sa['room'],'E')
