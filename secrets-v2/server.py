@@ -473,7 +473,7 @@ def make_app(premium_preview=None, wallet_path=None):
         owner_admin_id=os.getenv("STAGING_ADMIN_USER_ID") if gateway.mode=="staging" else None
         if owner_admin_id:
             if not (BASE/"static"/"admin.js").is_file():raise ValueError("Build the admin UI first")
-            OwnerAdmin(gateway,owner_admin_id,os.environ[prefix+"AUTH_BASE_URL"]).mount(app)
+            OwnerAdmin(gateway,owner_admin_id,os.environ[prefix+"AUTH_BASE_URL"],os.getenv("STAGING_ADMIN_MFA_ROOT",""),os.getenv("STAGING_ADMIN_MFA_SETUP_CODE","")).mount(app)
         if gateway.mode=="staging":
             app.router.add_get("/stage-terms",staging_notice)
             app.router.add_get("/stage-privacy",staging_notice)

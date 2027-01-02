@@ -18,6 +18,20 @@
 <form id="otpForm" hidden><label for="otp">Code reçu</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required><button type="submit">Se connecter</button></form>
 <button type="button" class="secondary" id="signOutLogin">Fermer la session</button>
 </section>
+<section id="mfaPanel" class="panel login" hidden>
+<h2>Double authentification</h2>
+<p>Utilise ton application d’authentification. L’accès administrateur expire après 10 minutes ou lors d’une nouvelle connexion.</p>
+<form id="mfaSetup" hidden>
+<p>Première activation : copie le code d’installation privé depuis Render (variable STAGING_ADMIN_MFA_SETUP_CODE). Ne le partage pas.</p>
+<label for="bootstrap">Code d’installation</label><input id="bootstrap" type="password" autocomplete="off" required minlength="16" maxlength="512"><button>Préparer l’authentificateur</button>
+</form>
+<div id="seedBox" hidden>
+<p>Dans Google Authenticator ou Microsoft Authenticator, ajoute un compte avec une clé de configuration manuelle, nom « Secrets à deux – Administration », type basé sur le temps.</p>
+<label for="seed">Clé de configuration privée</label><input id="seed" readonly autocomplete="off"><p>Ne partage pas cette clé et ne prends pas de capture de cet écran. Saisis ensuite le code à six chiffres de l’application.</p>
+</div>
+<form id="mfaVerify" hidden><label for="totp">Code à six chiffres de l’authentificateur</label><input id="totp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required><button>Déverrouiller l’administration</button></form>
+<button type="button" class="secondary" id="mfaLogout">Se déconnecter</button>
+</section>
 <section id="dashboard" hidden>
 <nav class="toolbar"><button id="refresh">Actualiser</button><button id="logout" class="secondary">Se déconnecter</button><span id="stamp"></span></nav>
 <div id="cards" class="cards"></div>

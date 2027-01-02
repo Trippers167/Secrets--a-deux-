@@ -12,6 +12,7 @@ from pathlib import Path
 
 from aiohttp import web
 from production_api import reply
+from admin_mfa import AdminMFA
 from production_ledger import uid
 from wallet import WalletError
 
@@ -24,12 +25,13 @@ def serial(rows):
              for k, v in dict(row).items()} for row in rows]
 
 class OwnerAdmin:
-    def __init__(self, gateway, owner_id, auth_url):
+    def __init__(self, gateway, owner_id, auth_url, mfa_root="", setup_code=""):
         self.gateway = gateway
         self.owner_id = uid(owner_id)
         self.auth_url = auth_url
         self.db = gateway.ledger.db
         self.hits = {}
+        self.mfa = AdminMFA(self.db,self.owner_id,gateway.mode,mfa_root,setup_code)
 
     def verify(self, token):
         try:
@@ -104,6 +106,20 @@ class OwnerAdmin:
             if not auth.startswith("Bearer ") or not await asyncio.to_thread(self.verify,auth[7:]):
                 return reply({"error":"admin_denied"},403)
             self.rate("requests",120)
+            token=auth[7:]
+            if request.method=="GET" and request.path=="/api/admin/mfa/status":
+                return reply(await asyncio.to_thread(self.mfa.status))
+            if request.method=="POST" and request.path in ("/api/admin/mfa/setup","/api/admin/mfa/verify"):
+                if request.headers.get("Origin")!=self.gateway.origin:return reply({"error":"origin_denied"},403)
+                if request.content_type!="application/json":return reply({"error":"invalid_body"},400)
+                try: body=await request.json()
+                except (ValueError,UnicodeError):return reply({"error":"invalid_body"},400)
+                if not isinstance(body,dict):return reply({"error":"invalid_body"},400)
+                if request.path.endswith("/setup"):
+                    return reply(await asyncio.to_thread(self.mfa.enroll_secret,body.get("bootstrap")))
+                return reply(await asyncio.to_thread(self.mfa.verify,token,body.get("code"),body.get("bootstrap")))
+            if not await asyncio.to_thread(self.mfa.permits,token,request.headers.get("X-Admin-MFA","")):
+                return reply({"error":"mfa_required"},403)
             if request.method=="GET" and request.path=="/api/admin/overview":
                 raw=request.query.get("page","0")
                 if not raw.isascii() or not raw.isdecimal() or len(raw)>4 or int(raw)>1000:
@@ -139,5 +155,8 @@ class OwnerAdmin:
     def mount(self,app):
         app.router.add_get("/admin",self.page)
         app.router.add_get("/admin-assets/{asset}",self.asset)
+        app.router.add_get("/api/admin/mfa/status",self.api)
+        app.router.add_post("/api/admin/mfa/setup",self.api)
+        app.router.add_post("/api/admin/mfa/verify",self.api)
         app.router.add_get("/api/admin/overview",self.api)
         app.router.add_post("/api/admin/freeze",self.api)
