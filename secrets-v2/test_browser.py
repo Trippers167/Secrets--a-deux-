@@ -73,7 +73,18 @@ try:
         # The anatomy atlas does not interrupt multiplayer.
         b.locator('#heartGameButton').click();expect(b.locator('#heartAtlas')).to_be_visible();b.locator('#heartAtlasClose').click();expect(b.locator('#instruction')).to_contain_text('Devine sa réponse')
         # Real client reconnect after reload in independent browser context.
-        b.reload();expect(b.locator('#instruction')).to_contain_text('Devine sa réponse');b.locator('#options button').nth(1).click();b.locator('#submit').click();expect(a.locator('#result')).to_contain_text('+10 points');expect(b.locator('#result')).to_contain_text('+10 points');expect(a.locator('#players')).to_contain_text('10 pts');a.locator('#next').click();expect(b.locator('#instruction')).to_contain_text('Réponds en secret')
+        b.reload();expect(b.locator('#instruction')).to_contain_text('Devine sa réponse')
+        # Simulated mobile loss of internet, then recovery without reloading.
+        question_before=b.locator('#question').inner_text()
+        c2.set_offline(True)
+        expect(b.locator('#gameConnection')).to_contain_text('reconnexion automatique')
+        expect(a.locator('#roomInfo')).to_contain_text('Un joueur est hors ligne',timeout=50000)
+        c2.set_offline(False)
+        expect(b.locator('#gameConnection')).to_contain_text('Connecté au serveur')
+        expect(b.locator('#instruction')).to_contain_text('Devine sa réponse')
+        expect(b.locator('#question')).to_have_text(question_before)
+        expect(a.locator('#roomInfo')).not_to_contain_text('Un joueur est hors ligne')
+        b.locator('#options button').nth(1).click();b.locator('#submit').click();expect(a.locator('#result')).to_contain_text('+10 points');expect(b.locator('#result')).to_contain_text('+10 points');expect(a.locator('#players')).to_contain_text('10 pts');a.locator('#next').click();expect(b.locator('#instruction')).to_contain_text('Réponds en secret')
         # Play the remaining turns by using the skip option, then verify card/rematch.
         for i in range(2,9):
             asker=b if i%2==0 else a
