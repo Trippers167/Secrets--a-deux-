@@ -97,6 +97,52 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
             await a.send_json({'type':'next'});sa_2=await self.until(a,'state','answer');await self.until(b,'state','answer');answerer=a if sa_2['answerer']==sa['player'] else b
             await answerer.send_json({'type':'skip'});r=await self.until(a,'state','reveal');await self.until(b,'state','reveal');self.assertTrue(r['result']['skipped']);self.assertNotIn('answer',r['result'])
         await a.send_json({'type':'next'});await self.until(a,'state','finished');final=await self.until(b,'state','finished');self.assertEqual(final['players'][1]['score'],10)
+    async def test_leaving_active_room_preserves_invite_and_hides_secret(self):
+        a,sa=await self.create(); b,sb=await self.join(sa['room'])
+        await a.send_json({'type':'start'});first=await self.until(a,'state','answer');await self.until(b,'state','answer')
+        await a.send_json({'type':'answer','value':'Never reveal me'});await self.until(a,'state','guess');await self.until(b,'state','guess')
+        await a.send_json({'type':'leave'});await self.until(a,'left');lobby=await self.until(b,'state','lobby')
+        self.assertTrue(lobby['interrupted']);self.assertEqual(lobby['host'],sb['player']);self.assertEqual(lobby['room'],sa['room']);self.assertEqual(lobby['join_code'],first['join_code'])
+        self.assertNotIn('Never reveal me',str(lobby));self.assertNotIn('result',lobby);self.assertEqual(len(lobby['players']),1)
+        rejected=await self.socket();await rejected.send_json({'type':'resume','room':sa['room'],'player':sa['player'],'token':sa['token']});await self.until(rejected,'error')
+        c,sc=await self.join(sa['room'],'New guest');await self.until(b,'state','lobby')
+        await b.send_json({'type':'start'});second=await self.until(b,'state','answer');await self.until(c,'state','answer')
+        self.assertEqual(second['game'],2);self.assertFalse(second['interrupted']);self.assertNotEqual(second['question_id'],first['question_id']);self.assertEqual(second['players'][0]['score'],0)
+        # A disconnected socket can still reconnect; only explicit leaving invalidates it.
+        await c.close();await self.until(b,'state','answer');c=await self.socket();await c.send_json({'type':'resume','room':sc['room'],'player':sc['player'],'token':sc['token']});await self.until(c,'session');await self.until(c,'state','answer')
+
+    async def test_five_players_departure_preserves_scores_roles_and_privacy(self):
+        a,sa=await self.create('friends');b,sb=await self.join(sa['room'],'B');c,sc=await self.join(sa['room'],'C');d,sd=await self.join(sa['room'],'D');e,se=await self.join(sa['room'],'E')
+        clients=[a,b,c,d,e]
+        await a.send_json({'type':'start'});states=[await self.until(w,'state','answer') for w in clients];first=states[0]
+        await a.send_json({'type':'answer','value':0});[await self.until(w,'state','guess') for w in clients]
+        await b.send_json({'type':'guess','value':0});[await self.until(w,'state','reveal') for w in clients]
+        await a.send_json({'type':'next'});second=[await self.until(w,'state','answer') for w in clients][0]
+        self.assertEqual(second['answerer'],sb['player']);self.assertEqual(second['guesser'],sc['player'])
+        # Five players -> four: spectator leaves mid-round. No change of roles,
+        # round, game or score, although the rotation roster becomes shorter.
+        await e.send_json({'type':'leave'});await self.until(e,'left');clients.remove(e)
+        states=[await self.until(w,'state','answer') for w in clients];st=states[0]
+        self.assertEqual(len(st['players']),4);self.assertEqual(st['departure'],'continued');self.assertEqual(st['question_id'],second['question_id']);self.assertEqual(st['answerer'],second['answerer']);self.assertEqual(st['guesser'],second['guesser']);self.assertEqual(st['game'],first['game']);self.assertEqual(st['players'][1]['score'],10)
+        # Host leaves while not involved: transfer host, retain current turn.
+        await a.send_json({'type':'leave'});await self.until(a,'left');clients.remove(a)
+        states=[await self.until(w,'state','answer') for w in clients];st=states[0]
+        self.assertEqual(st['host'],sb['player']);self.assertEqual(st['question_id'],second['question_id']);self.assertEqual(st['players'][0]['score'],10)
+        # Current guesser leaves after the private answer was sent. Automatically
+        # discard exactly that round and continue with the two other players.
+        await b.send_json({'type':'answer','value':'PRIVATE EXIT SECRET'});[await self.until(w,'state','guess') for w in clients]
+        await c.send_json({'type':'leave'});await self.until(c,'left');clients.remove(c)
+        states=[await self.until(w,'state','answer') for w in clients];st=states[0]
+        self.assertEqual(st['game'],first['game']);self.assertEqual(st['round'],3);self.assertEqual(st['departure'],'skipped');self.assertEqual(len(st['players']),2);self.assertEqual(st['players'][0]['score'],10)
+        self.assertNotIn('PRIVATE EXIT SECRET',str(states));self.assertNotIn(st['question_id'],{first['question_id'],second['question_id']})
+        self.assertEqual({st['answerer'],st['guesser']},{sb['player'],sd['player']})
+        # A delayed mobile action from the discarded round cannot touch the new one.
+        stale_client=b if st['answerer']==sb['player'] else d
+        await stale_client.send_json({'type':'answer','value':0,'revision':second['revision']});await self.until(stale_client,'error');fresh=await self.until(stale_client,'state','answer');self.assertEqual(fresh['question_id'],st['question_id'])
+        answerer=b if st['answerer']==sb['player'] else d;guesser=d if answerer is b else b
+        await answerer.send_json({'type':'answer','value':1});[await self.until(w,'state','guess') for w in clients]
+        await guesser.send_json({'type':'guess','value':1});states=[await self.until(w,'state','reveal') for w in clients];self.assertTrue(states[0]['result']['correct']);self.assertEqual(sum(p['score'] for p in states[0]['players']),20)
+
     async def test_group_rotation_and_room_isolation(self):
         a,sa=await self.create('friends');b,sb=await self.join(sa['room'],'B');c,sc=await self.join(sa['room'],'C');other,so=await self.create('friends')
         await a.send_json({'type':'start'});await self.until(a,'state','answer');await self.until(b,'state','answer');await self.until(c,'state','answer')
@@ -169,6 +215,24 @@ class GameTests(unittest.IsolatedAsyncioTestCase):
         results=[await self.until(ws,'state','reveal') for ws in clients]
         self.assertTrue(all(st['result']['correct'] for st in results))
         self.assertTrue(all(st['players'][1]['score']==10 for st in results))
+    async def test_departing_pack_owner_falls_back_to_free_without_losing_score(self):
+        from question_bank import pool
+        from server import WALLET
+        a,sa=await self.create('friends'); b,sb=await self.join(sa['room'],'B');c,sc=await self.join(sa['room'],'C')
+        clients=[a,b,c]
+        await self.until(a,'state','lobby');await self.until(a,'state','lobby');await self.until(b,'state','lobby')
+        store=self.server.app[WALLET];tok,owner=store.create();store.credit_test(owner,'70','departure-credit-1');store.redeem(owner,'all','departure-pack-1',70)
+        await c.send_json({'type':'wallet_attach','wallet_token':tok});states=[await self.until(w,'state','lobby') for w in clients];self.assertTrue(states[0]['premium_unlocked'])
+        for w in clients:
+            await w.send_json({'type':'premium_ready','game':0,'variant':'mixed','ready':True});phase='answer' if w is c else 'lobby';states=[await self.until(ws,'state',phase) for ws in clients]
+        first=states[0];self.assertTrue(first['premium'])
+        await a.send_json({'type':'answer','value':0});[await self.until(w,'state','guess') for w in clients]
+        await b.send_json({'type':'guess','value':0});[await self.until(w,'state','reveal') for w in clients]
+        await a.send_json({'type':'next'});second=[await self.until(w,'state','answer') for w in clients][0]
+        await b.send_json({'type':'answer','value':'test secret'});[await self.until(w,'state','guess') for w in clients]
+        await c.send_json({'type':'leave'});await self.until(c,'left');clients.remove(c);states=[await self.until(w,'state','answer') for w in clients];st=states[0]
+        self.assertEqual(st['departure'],'free');self.assertFalse(st['premium']);self.assertFalse(st['premium_unlocked']);self.assertEqual(st['game'],first['game']);self.assertEqual(st['round'],3);self.assertEqual(st['players'][1]['score'],10);self.assertNotIn('test secret',str(st));self.assertIn(st['question_id'],{card['id'] for card in pool('friends')})
+
     async def test_premium_unanimous_consent_and_group_variant(self):
         from question_bank import pool
         a,sa=await self.create('friends'); b,sb=await self.join(sa['room'])

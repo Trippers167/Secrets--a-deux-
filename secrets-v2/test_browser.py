@@ -151,6 +151,41 @@ try:
         expect(host.locator('#settingsDialog')).to_be_visible()
         host.locator('#closeSettings').click()
         assert host.request.get(url+'/heart-cutaway.svg').ok
+        # Voluntary exit during a live match returns the other player to an
+        # inviteable lobby instead of trapping them behind an offline player.
+        host.locator('#leave').click();expect(host.locator('#home')).to_be_visible()
+        expect(guest.locator('#lobby')).to_be_visible();expect(guest.locator('#lobbyHint')).to_contain_text('Un joueur a quitté')
+        expect(guest.locator('#start')).to_be_visible();expect(guest.locator('#start')).to_be_disabled()
+        assert guest.locator('#roomCodeOut').input_value()==code
+        host.locator('#name').fill('Camille');host.locator('#adult').check();host.locator('#joinCode').fill(code);host.locator('#joinBtn').click()
+        expect(guest.locator('#start')).to_be_enabled();guest.locator('#start').click()
+        expect(guest.locator('#round')).to_be_visible();expect(host.locator('#round')).to_be_visible()
+        # Five independent mobile sessions. Preserve turn and score when
+        # spectators leave, give the host role to a survivor, and skip a turn
+        # whose guesser left without disclosing the secret.
+        group=[browser.new_context(viewport={'width':360,'height':800},is_mobile=True,has_touch=True).new_page() for _ in range(5)]
+        for i,page in enumerate(group):
+            page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url);expect(page.locator('#connection')).to_contain_text('Connecté au serveur')
+            page.locator('#name').fill('Testeur '+str(i+1));page.locator('#adult').check()
+            if i==0:
+                page.locator('#modes label').nth(1).click();page.locator('#enterBtn').click();expect(page.locator('#roomCodeOut')).to_be_visible();group_code=page.locator('#roomCodeOut').input_value()
+            else:
+                page.locator('#joinCode').fill(group_code);page.locator('#joinBtn').click();expect(page.locator('#lobby')).to_be_visible()
+        g0,g1,g2,g3,g4=group
+        expect(g0.locator('#players')).to_contain_text('Testeur 5');g0.locator('#start').click()
+        expect(g0.locator('#instruction')).to_contain_text('Réponds en secret');g0.locator('#options button').nth(0).click();g0.locator('#submit').click()
+        expect(g1.locator('#instruction')).to_contain_text('Devine sa réponse');g1.locator('#options button').nth(0).click();g1.locator('#submit').click()
+        expect(g0.locator('#result')).to_contain_text('+10 points');g0.locator('#next').click()
+        expect(g1.locator('#instruction')).to_contain_text('Réponds en secret');question=g1.locator('#question').inner_text()
+        g4.locator('#leave').click();expect(g1.locator('#roomInfo')).to_contain_text('La partie continue');expect(g1.locator('#question')).to_have_text(question)
+        expect(g1.locator('#players')).not_to_contain_text('Testeur 5');expect(g1.locator('#players')).to_contain_text('10 pts')
+        g0.locator('#leave').click();expect(g1.locator('#players')).not_to_contain_text('Testeur 1');expect(g1.locator('#question')).to_have_text(question)
+        g1.locator('#customText').fill('Not shown after exit');g1.locator('#submit').click();expect(g2.locator('#instruction')).to_contain_text('Devine sa réponse')
+        g2.locator('#leave').click();expect(g1.locator('#roundNo')).to_contain_text('3 / 8');expect(g3.locator('#roundNo')).to_contain_text('3 / 8');expect(g1.locator('#roomInfo')).to_contain_text('sans révéler')
+        expect(g1.locator('#players')).to_contain_text('10 pts');expect(g3.locator('#result')).not_to_contain_text('Not shown after exit')
+        expect(g3.locator('#instruction')).to_contain_text('Réponds en secret');g3.locator('#options button').nth(0).click();g3.locator('#submit').click()
+        expect(g1.locator('#instruction')).to_contain_text('Devine sa réponse');g1.locator('#options button').nth(0).click();g1.locator('#submit').click()
+        expect(g1.locator('#result')).to_contain_text('+10 points');expect(g1.locator('#players')).to_contain_text('20 pts');expect(g1.locator('#next')).to_be_visible()
         assert not errors,errors
         assert a.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
         assert b.evaluate('document.documentElement.scrollWidth <= window.innerWidth')

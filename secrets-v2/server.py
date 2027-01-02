@@ -71,8 +71,34 @@ def trim_rooms(rooms):
             del rooms[key]
 
 def pair(room):
-    order = list(room['players']); n = room['round'] + max(0,room['game']-1)
-    return order[n % len(order)], order[(n + 1) % len(order)]
+    # Freeze the assigned roles until the round finishes. Removing a spectator
+    # must not change who owns a secret or who is allowed to guess it.
+    return room['round_pair']
+
+def set_pair(room, previous=None):
+    order=list(room['players'])
+    if previous and previous[1] in order:
+        n=order.index(previous[1])
+    elif previous and previous[0] in order:
+        n=(order.index(previous[0])+1)%len(order)
+    else:
+        n=(room['round']+max(0,room['game']-1))%len(order)
+    room['round_pair']=(order[n],order[(n+1)%len(order)])
+
+def advance_round(room):
+    previous=pair(room)
+    room['round']+=1;room['secret']=room['result']=None
+    room['phase']='finished' if room['round']>=len(room['questions']) else 'answer'
+    if room['phase']=='answer':
+        set_pair(room,previous)
+        mark_seen(room,room['questions'][room['round']]['id'])
+
+def back_to_lobby(room):
+    room.update(phase='lobby',interrupted=True,premium=False,daily=False,round=0,questions=[],secret=None,result=None,guesses=0,correct=0,skipped=0)
+    room.pop('round_pair',None);room.pop('departure',None)
+    room['ready'].clear();room['premium_ready'].clear();room['seen_in_room'].clear()
+    for p in room['players'].values():p['score']=p['guesses']=p['correct']=0
+
 
 def mark_seen(room, qid):
     room["seen_in_room"].add(qid)
@@ -80,6 +106,8 @@ def mark_seen(room, qid):
         p["history"] = clean_history(p["history"]+[qid])
 
 def start_match(room, daily=False, premium=False):
+    room.pop("interrupted",None)
+    room.pop("departure",None)
     room["game"] += 1
     room["round"] = 0
     room["daily"] = daily and not premium
@@ -97,7 +125,28 @@ def start_match(room, daily=False, premium=False):
         p["score"] = p["guesses"] = p["correct"] = 0
     room["secret"] = room["result"] = None
     room["phase"] = "answer"
+    set_pair(room)
     mark_seen(room, room["questions"][0]["id"])
+
+def continue_free_if_pack_lost(room):
+    if not room['premium'] or room['premium_unlocked'] or room['phase'] not in ('answer','guess','reveal'):
+        return
+    # The pack belongs to its purchaser, not to the salon. Continue the
+    # remaining rounds for free when no eligible remaining player owns it.
+    # Never reveal a secret from a premium round that cannot be completed.
+    index=room['round']+(room['phase']=='reveal')
+    histories=[p['history'] for p in room['players'].values()]
+    needed=len(room['questions'])-index
+    all_free=build_deck(room['mode'],histories,size=len(pool(room['mode'])))
+    new_cards=[c for c in all_free if c['id'] not in room['seen_in_room']][:needed]
+    if len(new_cards)<needed:
+        room.update(phase='finished',secret=None,result=None,premium=False,departure='free')
+        return
+    room['questions']=room['questions'][:index]+new_cards
+    room['premium']=False;room['departure']='free'
+    if room['phase']!='reveal':
+        room['secret']=room['result']=None;room['phase']='answer'
+        mark_seen(room,room['questions'][room['round']]['id'])
 
 def report_result(room):
     guesses, correct = room["guesses"], room["correct"]
@@ -134,9 +183,13 @@ def online(player):
     return bool(player["ws"] and not player["ws"].closed)
 
 
+def action_revision(room):
+    qid=room['questions'][room['round']]['id'] if room['phase'] in ('answer','guess','reveal') else ''
+    return f"{room['game']}:{room['round']}:{room['phase']}:{qid}"
+
 def view(room, me):
     data = {'type':'state','room':room['code'],'join_code':room['join_code'],'mode':room['mode'],'host':room['host'], 'you':me,
-        'phase':room['phase'],'game':room['game'],'daily':room.get('daily',False),'premium':room['premium'],'premium_preview':room['premium_preview'],'premium_variant':room['premium_variant'],'premium_unlocked':room.get('premium_unlocked',False),'round':min(room['round']+1,len(room['questions'])),'total':len(room['questions']),
+        'phase':room['phase'],'game':room['game'],'interrupted':bool(room.get('interrupted')),'departure':room.get('departure'),'revision':action_revision(room),'daily':room.get('daily',False),'premium':room['premium'],'premium_preview':room['premium_preview'],'premium_variant':room['premium_variant'],'premium_unlocked':room.get('premium_unlocked',False),'round':min(room['round']+1,len(room['questions'])),'total':len(room['questions']),
         'players':[{'id':i,'name':p['name'],'score':p['score'],'guesses':p['guesses'],'correct':p['correct'],'ready':i in room['ready'],'premium_ready':i in room['premium_ready'],'online':online(p)} for i,p in room['players'].items()]}
     if room['phase'] in ('answer','guess','reveal'):
         a,g = pair(room); card = room['questions'][room['round']]; content=localize(card,room['players'][me]['lang'])
@@ -155,7 +208,9 @@ async def send(ws, data):
         except (ConnectionResetError, RuntimeError): pass
 
 async def broadcast(room):
-    for i,p in list(room['players'].items()): await send(p['ws'], view(room,i))
+    for i,p in list(room['players'].items()):
+        if room['players'].get(i) is p:
+            await send(p['ws'], view(room,i))
 
 async def ws_route(request):
     allowed = (os.getenv('PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL') or f'{request.scheme}://{request.host}').rstrip('/')
@@ -213,15 +268,35 @@ async def ws_route(request):
                 await broadcast(room); continue
             if room['players'][player]['ws'] is not ws: break
             room['active']=now; phase=room['phase']
+            if kind in ('change','answer','guess','skip','next') and 'revision' in obj and obj['revision']!=action_revision(room):
+                await err('La manche a changé. Choisis à nouveau.');await send(ws,view(room,player));continue
             if kind=='language':
                 room['players'][player]['lang']=valid_lang(obj.get('lang')); await send(ws,view(room,player)); continue
-            elif kind=='leave' and phase=='lobby':
+            elif kind=='leave':
+                # Capture roles before removing a player from the rotation.
+                involved=phase in ('answer','guess') and player in pair(room)
                 del room['players'][player]
                 room['ready'].discard(player); room['premium_ready'].discard(player)
                 if not room['players']: rooms.pop(room['code'],None)
                 else:
-                    if room['host']==player: room['host']=next(iter(room['players']))
+                    if room['host']==player:
+                        room['host']=next((i for i,p in room['players'].items() if online(p)),next(iter(room['players'])))
+                    if phase!='lobby' and len(room['players'])<2:
+                        # A duel needs two players; keep the original invitation.
+                        back_to_lobby(room)
+                    elif phase!='lobby':
+                        # Continue with the same score, game number and deck. A
+                        # spectator's departure must not affect the current turn.
+                        room['departure']='skipped' if involved else 'continued'
+                        if involved:
+                            room['skipped']+=1
+                            advance_round(room)
+                        if phase=='finished':
+                            room['ready'].clear();room['premium_ready'].clear()
+                    else:
+                        room['ready'].clear();room['premium_ready'].clear()
                     await refresh_premium(room,wallet)
+                    continue_free_if_pack_lost(room)
                     await broadcast(room)
                 room=None; player=None; await send(ws,{'type':'left'}); continue
             elif kind=='start' and phase=='lobby' and player==room['host']:
@@ -294,13 +369,15 @@ async def ws_route(request):
                 room['skipped']+=1;room['result']={'skipped':True}; room['secret']=None; room['phase']='reveal'
             elif kind=='next' and phase=='reveal' and player==room['host']:
                 if live and room.get('premium'):
+                    game,round_index=room['game'],room['round']
                     await refresh_premium(room,wallet)
+                    if room['phase']!='reveal' or room['game']!=game or room['round']!=round_index or room['players'].get(player,{}).get('ws') is not ws or player!=room['host']:
+                        await err('Le salon a changé.');continue
                     if not room.get('premium_unlocked'):
                         room['phase']='finished';room['secret']=room['result']=None
                         await broadcast(room);continue
-                room['round']+=1; room['secret']=None; room['result']=None
-                room['phase']='finished' if room['round']>=len(room['questions']) else 'answer'
-                if room['phase']=='answer': mark_seen(room,room['questions'][room['round']]['id'])
+                room.pop('departure',None)
+                advance_round(room)
             else: await err('Action non disponible pour ce joueur.'); continue
             await broadcast(room)
     finally:
@@ -351,7 +428,7 @@ async def asset(request):
     return web.FileResponse(BASE/'static'/name)
 async def health(request):
     gate=request.app.get(LIVE_GATEWAY)
-    return web.json_response({'ok':True,'version':'2.11-release-security','premium_preview':request.app[PREMIUM_PREVIEW],'wallet_demo':WALLET in request.app and gate is None,'wallet_storage':'postgres' if request.app.get(WALLET) and request.app[WALLET].postgres else 'temporary','stripe_test':STRIPE_TEST in request.app or bool(gate and gate.mode=="staging" and gate.checkout),'payments_live':bool(gate and gate.mode=="production" and gate.new_sales),'release_mode':gate.mode if gate else "demo"})
+    return web.json_response({'ok':True,'version':'2.12-continuite-multijoueur','premium_preview':request.app[PREMIUM_PREVIEW],'wallet_demo':WALLET in request.app and gate is None,'wallet_storage':'postgres' if request.app.get(WALLET) and request.app[WALLET].postgres else 'temporary','stripe_test':STRIPE_TEST in request.app or bool(gate and gate.mode=="staging" and gate.checkout),'payments_live':bool(gate and gate.mode=="production" and gate.new_sales),'release_mode':gate.mode if gate else "demo"})
 
 def wallet_status_response(app,data):
     return {**data,"stripe_test":STRIPE_TEST in app,"wallet_storage":"postgres" if app[WALLET].postgres else "temporary"}
